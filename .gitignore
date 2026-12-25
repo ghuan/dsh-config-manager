@@ -1,8 +1,8 @@
 # Dependencies
 node_modules/
 
-# Build output
-lib/
+# Build output（lib/ 已入库：支持 GitHub 仓库方式安装）
+# lib/
 dist/
 *.tsbuildinfo
 
