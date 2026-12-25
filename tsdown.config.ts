@@ -31,7 +31,7 @@ import { loadCssBundle } from './scripts/css-bundle.mjs'
 const PKG_VERSION = String((JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version?: unknown }).version ?? '')
 
 /** Loader id must match the package name (dsh-ssh uses "@linxin666/dsh-ssh"). */
-const LOADER_ID = 'dsh-config-manager'
+const LOADER_ID = 'dsh-sync-lite'
 
 /** Virtual-module prefix for compiled CSS Modules. */
 const CSS_VIRTUAL_PREFIX = '\0config-manager-css:'
@@ -139,7 +139,7 @@ export default defineConfig({
   outExtensions: ({ format }) => (format === 'cjs' ? { js: '.js', dts: '.d.ts' } : undefined),
   banner: [
     'window.__ModuleLoader__.load({',
-    '\tid: "dsh-config-manager",',
+    '\tid: "dsh-sync-lite",',
     '\tfactory: (require) => {',
     '\t\tvar module = { exports: {} };',
     '\t\tvar exports = module.exports;',
