@@ -53,6 +53,7 @@ import { sha256Hex } from '../utils/hashing.ts';
 import { exportImportBusyMessage, tryAcquireExportLock } from './export-import-lock.ts';
 import { isPathInside } from '../utils/paths.ts';
 import { isSec01HomeRel } from './sec01.ts';
+import { isDesktopProfile } from '../utils/desktop-carrier.ts';
 import { checkAncestorSymlinks, createTargetSafetyChecker, nearestExistingRealpath } from '../utils/target-safety.ts';
 import { atomicCopyFile, atomicWriteFile } from '../utils/atomic-write.ts';
 import { assertNotAborted, isIoControlError, withIoTimeout } from '../utils/io-control.ts';
@@ -495,6 +496,11 @@ async function copyToPreRestore(preDir: string, absPath: string, label: string, 
 async function defaultPluginUninstaller(
   name: string, profileDir: string, profile: string, msg: MsgFunc,
 ): Promise<{ ok: boolean; message?: string }> {
+  // desktop 档案由 Electron 独占管理，dsh CLI 的 plugin 子命令会挂起/拒绝：
+  // 秒判跳过（返回失败原因），绝不 spawn —— 否则导入在插件步骤卡满 15 分钟超时。
+  if (isDesktopProfile(profile)) {
+    return { ok: false, message: msg('restore.desktopManaged', { name }) };
+  }
   const result = await runDshPlugin(profileDir, profile, ['remove', name]);
   if (result.exitCode === 0) return { ok: true };
   const output = `${result.stderr}\n${result.stdout}`.trim();
@@ -515,6 +521,10 @@ async function defaultPluginUninstaller(
 async function defaultPluginInstaller(
   name: string, target: string, profileDir: string, profile: string, msg: MsgFunc,
 ): Promise<{ ok: boolean; message?: string }> {
+  // 同 defaultPluginUninstaller：desktop 档案秒判跳过，绝不 spawn CLI。
+  if (isDesktopProfile(profile)) {
+    return { ok: false, message: msg('restore.desktopManaged', { name }) };
+  }
   const result = await runDshPlugin(profileDir, profile, ['add', target]);
   if (result.exitCode === 0) return { ok: true };
   const output = `${result.stderr}\n${result.stdout}`.trim();

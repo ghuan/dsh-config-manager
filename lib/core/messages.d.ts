@@ -200,6 +200,7 @@ export declare const zh: {
     readonly 'restore.workspaceAggregateDetail': '需经在线回滚（rollback.ts）或人工核对 workspace 注册表';
     readonly 'restore.credentialAbsentAggregate': '{count} 条凭据快照时未配置：若导入已创建，需人工在 DSH 中删除';
     readonly 'restore.uninstallFailedCode': 'dsh plugin remove {name} 失败（{code}）：{message}';
+    readonly 'restore.desktopManaged': 'desktop 档案由 DSH 桌面应用独占管理，dsh CLI 无法安装/卸载插件（{name}）：请在 DSH「插件」界面手动操作，或重新导入时取消勾选「插件」分区';
     readonly 'restore.uninstallFailedExit': 'dsh plugin remove {name} 失败（exit {code}）：{tail}';
     readonly 'restore.noOutput': '无输出';
     readonly 'restore.pluginRemoveFailed': '卸载失败';
