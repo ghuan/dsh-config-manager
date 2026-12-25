@@ -95,7 +95,7 @@ function point(over: Partial<RollbackPointSummary> = {}): RollbackPointSummary {
 function list(points: RollbackPointSummary[]): RollbackListResult {
   return {
     ok: true, points,
-    storage: { available: true, root: 'C:/home/.dsh/dsh-config-manager/rollback-points', guidance: [], requirements: [] },
+    storage: { available: true, root: 'C:/home/.dsh/dsh-sync-lite/rollback-points', guidance: [], requirements: [] },
     maxRecords: 50, maxRecordsPerSession: 20,
   }
 }

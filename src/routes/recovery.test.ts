@@ -24,7 +24,7 @@ import { routeSpecOf, type WebRoute } from './kit.ts';
 import { DshProfileManager } from '../profiles/dsh-profile-manager.ts';
 import { parseZip } from '../utils/zip.ts';
 
-const BASE = '/api/dsh-config-manager/recovery';
+const BASE = '/api/dsh-sync-lite/recovery';
 
 /** 只挂 recovery 组、只经 kit 的 endpoint 包装（与生产同一份产物）。 */
 function routeOf(env: unknown): WebRoute {
@@ -341,7 +341,7 @@ interface RollbackHarness {
 function makeRollbackHarness(): RollbackHarness {
   const root = mkdtempSync(join(tmpdir(), 'dsh-cm-t8-route-'));
   const homeDir = join(root, 'home');
-  const dataDir = join(homeDir, 'dsh-config-manager');
+  const dataDir = join(homeDir, 'dsh-sync-lite');
   const workspaceDir = join(root, 'proj');
   const logDir = join(homeDir, 'sessions', RB_PROJECT_KEY, RB_SESSION_ID);
   const logFile = join(logDir, 'session.v4.jsonl.zstd');

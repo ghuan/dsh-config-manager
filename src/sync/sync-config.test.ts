@@ -725,12 +725,12 @@ test('t88 跨侧常量守卫：S3 兼容商清单与云端点密钥槽位引用�
   assert.deepEqual([...CLOUD_SYNC_PROVIDERS], [...SHARED_S3_COMPAT_PROVIDERS, 'gist'], '云端点通道 = S3 兼容系 + gist');
   assert.deepEqual([...UI_S3_PROVIDERS], [...SHARED_S3_COMPAT_PROVIDERS], 'UI 镜像必须等于共享清单（宿主改名/换序这里就红）');
   const EXPECTED_REFS: Record<string, string> = {
-    s3: 'DSH_CONFIG_MANAGER_SYNC_S3_SECRET_ACCESS_KEY',
-    oss: 'DSH_CONFIG_MANAGER_SYNC_OSS_SECRET_ACCESS_KEY',
-    cos: 'DSH_CONFIG_MANAGER_SYNC_COS_SECRET_ACCESS_KEY',
-    minio: 'DSH_CONFIG_MANAGER_SYNC_MINIO_SECRET_ACCESS_KEY',
-    kodo: 'DSH_CONFIG_MANAGER_SYNC_KODO_SECRET_ACCESS_KEY',
-    gist: 'DSH_CONFIG_MANAGER_SYNC_GIST_TOKEN',
+    s3: 'DSH_SYNC_LITE_SYNC_S3_SECRET_ACCESS_KEY',
+    oss: 'DSH_SYNC_LITE_SYNC_OSS_SECRET_ACCESS_KEY',
+    cos: 'DSH_SYNC_LITE_SYNC_COS_SECRET_ACCESS_KEY',
+    minio: 'DSH_SYNC_LITE_SYNC_MINIO_SECRET_ACCESS_KEY',
+    kodo: 'DSH_SYNC_LITE_SYNC_KODO_SECRET_ACCESS_KEY',
+    gist: 'DSH_SYNC_LITE_SYNC_GIST_TOKEN',
   };
   for (const p of CLOUD_SYNC_PROVIDERS) {
     assert.equal(cloudSecretRef(p), EXPECTED_REFS[p], '槽位名是与用户可见文案绑定的对外事实，不得漂移：' + p);
@@ -738,7 +738,7 @@ test('t88 跨侧常量守卫：S3 兼容商清单与云端点密钥槽位引用�
   }
   assert.equal(
     cloudSecretRefName('r2'),
-    'DSH_CONFIG_MANAGER_SYNC_R2_SECRET_ACCESS_KEY',
+    'DSH_SYNC_LITE_SYNC_R2_SECRET_ACCESS_KEY',
     '未知通道仍按同规则派生（保持历史客户端行为，不因共享化收紧）',
   );
 
@@ -746,7 +746,7 @@ test('t88 跨侧常量守卫：S3 兼容商清单与云端点密钥槽位引用�
   const srcRoot = fileURLToPath(new URL('..', import.meta.url));
   const files = (await collectSourceFiles(srcRoot)).filter((f) => !f.endsWith('.test.ts'));
   const providerNeedle = "'s3', 'oss', 'cos', 'minio', 'kodo'";
-  const refNeedles = ['DSH_CONFIG_MANAGER_SYNC_S3_SECRET_ACCESS_KEY', 'DSH_CONFIG_MANAGER_SYNC_GIST_TOKEN'];
+  const refNeedles = ['DSH_SYNC_LITE_SYNC_S3_SECRET_ACCESS_KEY', 'DSH_SYNC_LITE_SYNC_GIST_TOKEN'];
   const providerHits: string[] = [];
   const refHits: string[] = [];
   for (const file of files) {

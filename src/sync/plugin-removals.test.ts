@@ -19,7 +19,7 @@ function entry(name: string, version: string, extra: Partial<PluginEntry> = {}):
   return { name, version, isBundle: false, inBundles: [], enabled: true, ...extra };
 }
 
-const SELF = 'dsh-config-manager';
+const SELF = 'dsh-sync-lite';
 
 /* ------------------------------------------------------------------ 计划：删除判定 */
 

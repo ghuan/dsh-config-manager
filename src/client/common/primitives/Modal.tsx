@@ -39,13 +39,13 @@ import css from '../../config-manager.module.css'
  * 把 Portal 容器指回插件根节点，弹窗就重新落在宿主弹窗自己的层叠上下文内
  * （与 Radix 迁移前内联渲染 `dialogMask` 的层级语义一致），遮罩与卡片正常可见可点。
  */
-export const MODAL_ROOT_ID = 'dsh-config-manager-root'
+export const MODAL_ROOT_ID = 'dsh-sync-lite-root'
 
 /**
  * 插件根节点查询（Portal 容器）：渲染期与 layout effect 共用同一份实现。
  *
  * **导出的原因**：Select 弹层（以及任何浮层）要把 Portal 容器取到同一处 —— 必须是
- * 同一个 `#dsh-config-manager-root`（同一条铁律：绝不能挂 `document.body`，见上）。
+ * 同一个 `#dsh-sync-lite-root`（同一条铁律：绝不能挂 `document.body`，见上）。
  * 而且浮层**必须**脱离 `.dialogContentCenter` 的常驻 `transform: translate(-50%,-50%)`：
  * 按 CSS Transforms L1，带 transform 的祖先会成为后代 `position: fixed` 的包含块 ——
  * 裸 fixed 的浮层在 Modal 内会整体偏移卡片位移，并被 `.dialogBody{overflow-y:auto}` 裁剪。
@@ -104,7 +104,7 @@ export function Modal({ open, onClose, title, size = 'md', busy, onOpenAutoFocus
    * ③ 容器未知时**不渲染 Portal**（见下方 JSX 的 container !== null 判断）：Radix 的 Portal
    *    在 container 为空时会回退到 document.body，而这个回退判定发生在 layout effect（绘制前）——
    *    一旦走到那条回退路径，弹窗会**先在 body 里画一帧**（position:fixed 此时相对视口居中，
-   *    而不是相对插件根节点所在的宿主面板），随后才被搬进 #dsh-config-manager-root：
+   *    而不是相对插件根节点所在的宿主面板），随后才被搬进 #dsh-sync-lite-root：
    *    用户看到的就是「弹窗先闪现在别处、再跳到页面中心」（档案详情弹窗实测反馈）。
    *    **以前为什么会踩到**：useEffect 在**绘制之后**才跑，而「刷新后详情目标保留」
    *    （run-store 的持久化白名单）与「切页签回来面板重挂」都会让弹窗**带着 open=true 一起挂载**，

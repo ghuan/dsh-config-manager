@@ -204,28 +204,28 @@ export function isSameOrChild(p: string, parent: string): boolean {
  * 相对 homeDir 的路径（正斜杠归一）命中任一前缀 → 拒绝。
  */
 const RESERVED_INTERNAL_PREFIXES: readonly string[] = [
-  'dsh-config-manager/snapshots/',
-  'dsh-config-manager/transactions/',
-  'dsh-config-manager/locks/',
-  'dsh-config-manager/safe-mode',
-  'dsh-config-manager/recovery-history/',
-  'dsh-config-manager/environment-fingerprint.token',
+  'dsh-sync-lite/snapshots/',
+  'dsh-sync-lite/transactions/',
+  'dsh-sync-lite/locks/',
+  'dsh-sync-lite/safe-mode',
+  'dsh-sync-lite/recovery-history/',
+  'dsh-sync-lite/environment-fingerprint.token',
   // Phase 6：迁移历史审计目录（统一历史引擎；防 F23 投毒链——不可信导入不得映射到该目录）。
-  'dsh-config-manager/migration-history/',
+  'dsh-sync-lite/migration-history/',
   // Phase 6+（审计 P12-5）：敏感文件镜像目录（<dataDir>/vault）存的是 .credentials.yaml 等明文镜像，
   // 与上面几项同属「不可信归档不得映射进来」的 control-plane 区；isSensitiveHomeRel 已在**收集/打包**
   // 侧按 vault 段拦这种文件，这里补上**导入目标**侧的同一判据，免得 crafted 归档把条目写进镜像目录。
-  'dsh-config-manager/vault/',
-  // 注意：不得整段保留 dsh-config-manager/sync/ —— self 分区合法持有 sync/*.json 白名单配置
+  'dsh-sync-lite/vault/',
+  // 注意：不得整段保留 dsh-sync-lite/sync/ —— self 分区合法持有 sync/*.json 白名单配置
   //（sync-config / sync-selection / ui-prefs / backup-schedule），会误伤。
-  'dsh-config-manager/sync/snapshots/',
-  'dsh-config-manager/sync/work/',
+  'dsh-sync-lite/sync/snapshots/',
+  'dsh-sync-lite/sync/work/',
 ];
 
 /**
  * 归一化并折叠 `.` / `..` 路径段（Reviewer B P0 修复）。
  * 宿主 fs 经 `resolve(join(homeDir, rel))` 会折叠 `..`，因此「看似不在保留命名空间、实际经 `..` 落到保留区」
- * 的路径（如 `dsh-config-manager/../dsh-config-manager/snapshots/...`）必须在此折叠后再判，否则 F23 被绕过。
+ * 的路径（如 `dsh-sync-lite/../dsh-sync-lite/snapshots/...`）必须在此折叠后再判，否则 F23 被绕过。
  * 纯字符串、跨平台（只用 `/`）语义与 node:path normalize 一致；`..` 超根时按根截断（不越到 home 外）。
  */
 export function normalizePathCollapsed(p: string, options: NormalizePathOptions = {}): string {

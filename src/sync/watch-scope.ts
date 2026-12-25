@@ -14,7 +14,7 @@
  *
  * 关键取舍（勿“优化”成监听整个 home）：
  *  - **不递归监听 `$DSH_HOME` 根**：`sessions/`（会话日志，可能几个 GB）、
- *    `node_modules`、`dsh-config-manager/{sync/work,snapshots,exports,tmp}` 全在里面，
+ *    `node_modules`、`dsh-sync-lite/{sync/work,snapshots,exports,tmp}` 全在里面，
  *    一旦监听就会自己把自己点着（同步写工作副本 → 触发 → 再同步），且与「sessions 绝不自动
  *    上下行」的铁律直接冲突；
  *  - **只监听 `profiles/<p>` 下的具体文件与 `patches/`**，绝不递归 `profiles/`：
@@ -71,7 +71,7 @@ const TMP_FILE_RE = /\.tmp-/u;
 export function buildWatchTargets(input: WatchScopeInput): WatchTarget[] {
   const profile = input.profile !== undefined && input.profile !== '' ? input.profile : 'web';
   const profileDir = `profiles/${profile}`;
-  const dataBase = 'dsh-config-manager';
+  const dataBase = 'dsh-sync-lite';
   const targets: WatchTarget[] = [
     // settings / providers / ui：同一个 settings.yaml 的顶层 namespace
     { relPath: 'settings.yaml', kind: 'file', recursive: false, sections: ['settings', 'providers', 'ui'] },

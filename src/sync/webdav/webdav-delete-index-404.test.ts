@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import { WebDavTransport } from './webdav-transport.ts';
 import type { WebDavRequestFn, WebDavResponse } from './webdav-transport.ts';
 
-const COL = 'https://dav.example.com/dav/dsh-config-manager';
+const COL = 'https://dav.example.com/dav/dsh-sync-lite';
 const OLD_BLOB_MS = Date.now() - 11 * 60 * 1000; // 早于 10 分钟 GC 保护窗
 const BLOB_HASH = 'a'.repeat(64);
 
@@ -89,7 +89,7 @@ function makeRemote(opts: {
       if (method === 'DELETE') { seen.deletedBlobs.push(hash); blobs.delete(hash); return mkRes(204); }
       return mkRes(405);
     }
-    const m = /^https:\/\/dav\.example\.com\/dav\/dsh-config-manager\/([^/]+)\.json$/.exec(url);
+    const m = /^https:\/\/dav\.example\.com\/dav\/dsh-sync-lite\/([^/]+)\.json$/.exec(url);
     if (m !== null) {
       const id = m[1] as string;
       if (method === 'GET') {

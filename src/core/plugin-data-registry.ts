@@ -1,7 +1,7 @@
 /**
  * 第三方插件「数据目录」来源注册表（pluginData / pluginAssets 两个分区的唯一知识源）。
  *
- * 为什么需要它：DSH 插件的数据目录不由宿主统一提供（2026-10-14 核对 dsh-config-manager /
+ * 为什么需要它：DSH 插件的数据目录不由宿主统一提供（2026-10-14 核对 dsh-sync-lite /
  * dsh-mnemon / dsh-better-sidebar 的 package.json，当时均无任何「数据目录」声明字段），而现实里它们
  * 散落在 ~/.dsh-<name>/、~/.<name>/、~/.dsh/<name>/ 三种形态 —— 既有的 pluginFiles 分区只认
  * 「相对 ~/.dsh 根的白名单文件」，够不到其中任何一类。
@@ -1731,7 +1731,7 @@ export function claimedDshHomeTopLevels(
  * 来源分三类：
  *  ① DSH 宿主/控制面：profiles / sessions / credentials / settings.yaml / .credentials.yaml /
  *    cordis.patch.yml / storages / attachments / skills / .agent-presets / AGENTS.md；
- *  ② 本插件自身控制面与预留根：dsh-config-manager（含 snapshots/transactions/locks 等内部）、
+ *  ② 本插件自身控制面与预留根：dsh-sync-lite（含 snapshots/transactions/locks 等内部）、
  *    sync / market / exports、plugin-data；
  *  ③ 结构性噪声：node_modules / .git / cache / logs / tmp / .tmp（extras 排除表同源）。
  *
@@ -1741,7 +1741,7 @@ export function claimedDshHomeTopLevels(
 export const FORBIDDEN_DSH_HOME_PATHS: readonly string[] = Object.freeze([
   'settings.yaml', 'cordis.patch.yml', 'AGENTS.md', '.credentials.yaml',
   'profiles', 'sessions', 'credentials', 'storages', 'attachments', 'skills', '.agent-presets',
-  'dsh-config-manager', 'sync', 'market', 'exports', 'plugin-data',
+  'dsh-sync-lite', 'sync', 'market', 'exports', 'plugin-data',
   'node_modules', '.git', 'cache', 'logs', 'tmp', '.tmp',
 ]);
 

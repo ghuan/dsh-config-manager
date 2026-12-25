@@ -1,5 +1,5 @@
 /**
- * 远程同步浏览器半 —— `/api/dsh-config-manager/sync/*` 的类型化 fetch 封装。
+ * 远程同步浏览器半 —— `/api/dsh-sync-lite/sync/*` 的类型化 fetch 封装。
  *
  * 端点常量与请求封装都是**单一来源**：路由常量见 `common/routes.ts`，
  * `readJson` / `getJson` / `postJson`（统一超时 + 取消 + 错误映射）见 `common/http.ts` ——
@@ -7,15 +7,13 @@
  *
  * 端点契约（Host 半 src/index.ts 的 makeRoutes 按此实现）：
  * ```
- * GET  /api/dsh-config-manager/sync/status → SyncStatusResponse （配置/凭据/上次同步）
- * POST /api/dsh-config-manager/sync/push    → SyncPushReport    （body: { repoUrl, token?, snapshotId? }）
- * POST /api/dsh-config-manager/sync/pull    → SyncPullReport    （body: { repoUrl, token?, strategy?, snapshotId? }）
- * POST /api/dsh-config-manager/sync/github/start   → GithubDeviceFlowStartResponse（GitHub OAuth 设备码）
- * POST /api/dsh-config-manager/sync/github/poll    → GithubPollResponse（凭 flowId 轮询；成功时 token 已由 Host 写入 credentials）
- * POST /api/dsh-config-manager/sync/github/cancel  → { ok: true }
- * POST /api/dsh-config-manager/sync/github/validate → GithubValidateResponse（token 是否已配置且有效）
- * GET  /api/dsh-config-manager/sync/github/repositories → GithubRepositoriesResponse（选择已有仓库；只读）
- * POST /api/dsh-config-manager/sync/github/repositories → GithubCreateRepositoryResponse（新建仓库；**宿主强制 private**）
+ * GET  /api/dsh-sync-lite/sync/status → SyncStatusResponse （配置/凭据/上次同步）
+ * POST /api/dsh-sync-lite/sync/push    → SyncPushReport    （body: { repoUrl, token?, snapshotId? }）
+ * POST /api/dsh-sync-lite/sync/pull    → SyncPullReport    （body: { repoUrl, token?, strategy?, snapshotId? }）
+ * POST /api/dsh-sync-lite/sync/github/start   → GithubDeviceFlowStartResponse（GitHub OAuth 设备码）
+ * POST /api/dsh-sync-lite/sync/github/poll    → GithubPollResponse（凭 flowId 轮询；成功时 token 已由 Host 写入 credentials）
+ * POST /api/dsh-sync-lite/sync/github/cancel  → { ok: true }
+ * POST /api/dsh-sync-lite/sync/github/validate → GithubValidateResponse（token 是否已配置且有效）
  * ```
  *
  * 安全约束：
@@ -35,89 +33,22 @@ import type { PathMapping, PlanItemKind, SessionFormatDisposition } from '../../
 import type { SectionId } from '../../schema/types.ts';
 // 风险等级只在类型位置出现（type-only ⇒ 打包时擦除，不会把注册表实现带进浏览器产物）
 import type { SectionRiskTier } from '../../schema/section-registry.ts';
-import type { ConsultReport } from '../../core/migration-consult.ts';
-import { ConfigManagerApiError, getJson, getJsonAnswer, LONG_REQUEST_TIMEOUT_MS, postJson, postJsonAnswer, type JsonAnswer, type RequestOptions } from '../common/infra/http.ts';
-import { redact } from '../../security/redaction.ts';
-import { CONFIG_MANAGER_API, SYNC_API, SYNC_V2_API } from '../common/infra/routes.ts';
-// 唯一解析口径（SYNC-LOCK-02）：宿主错误应答 → 可判别形状。
-// **直接指 ui 层**（SYNC-BUSY-03）：该模块是纯函数、零 node 运行时依赖；此前经由
-// `routes/sync-v2-error-map.ts` 值导入，把一整片服务端模块（23 个）拖进了浏览器包。
-import { describeHostError, type HostErrorView } from '../../ui/sync-v2/host-error.ts';
+import { ConfigManagerApiError, getJson, LONG_REQUEST_TIMEOUT_MS, postJson, type RequestOptions } from '../common/infra/http.ts';
+import { CONFIG_MANAGER_API, SYNC_API } from '../common/infra/routes.ts';
 // sync 域字典（SYNC-LOCK-03）：只用来判断「这个键是否真的存在」，不拿来做语言探测。
 // 运行时它早就在包里了（`client/index.ts` 为了注册 SYNC_NS 已经 import 同一份 zh/en）。
-import { zh as syncZh, type SyncKey } from './sync-locales.ts';
-import type { SyncV2Result, SyncV2UnavailableReason } from '../../ui/sync-v2/availability.ts';
-import type {
-  SyncNamespaceChannel,
-  SyncNamespaceBaselineResetPreview,
-  SyncNamespaceBaselineResetResult,
-  SyncNamespaceMigrationPreview,
-  SyncNamespaceMigrationResult,
-} from '../../ui/sync-namespace/model.ts';
-import type {
-  SyncV2ConflictView,
-  SyncV2DashboardView,
-  SyncV2DevicesView,
-  SyncV2DiffView,
-  SyncV2RestoreResult,
-  SyncV2TaskRow,
-  SyncV2UndoListPage,
-  SyncV2UndoListRequest,
-  SyncV2UndoView,
-} from '../../ui/sync-v2/read-models.ts'
-// 快照对象清单的形状在零依赖的 `src/sync/v2/view-types.ts`（与 `restore` 的入参同一份契约）；
-// type-only 引用打包时被擦除，不会把引擎实现带进浏览器产物。
-import type {
-  SyncV2ConflictBatchChoice,
-  SyncV2ConflictBatchItem,
-  SyncV2ConflictBatchResult,
-  SyncV2ConflictResolutionChoice,
-  SyncV2ConflictResolveResult,
-  SyncV2ConflictSummary,
-  SyncV2LedgerSpaceStats,
-  SyncV2RestoreBatchResult,
-  SyncV2RestoreCopy,
-  SyncV2RestoreCopyApplyResult,
-  SyncV2SnapshotObjects,
-  SyncV2SpaceCleanupApplyResult,
-  SyncV2SpaceCleanupPreview,
-  SyncV2UndoApplyResult,
-  SyncV2UndoDetail,
-  SyncV2UndoDiff,
-  SyncV2UndoTxSummary,
-} from '../../sync/v2/view-types.ts';
-export type {
-  SyncV2ConflictBatchChoice,
-  SyncV2ConflictBatchItem,
-  SyncV2ConflictBatchResult,
-  SyncV2ConflictResolutionChoice,
-  SyncV2ConflictResolveResult,
-  SyncV2ConflictSummary,
-  SyncV2LedgerSpaceStats,
-  SyncV2RestoreBatchResult,
-  SyncV2RestoreCopy,
-  SyncV2RestoreCopyApplyResult,
-  SyncV2SpaceCleanupApplyResult,
-  SyncV2SpaceCleanupPreview,
-  SyncV2UndoApplyResult,
-  SyncV2UndoDetail,
-  SyncV2UndoDiff,
-  SyncV2UndoTxSummary,
-};
-import type { SyncV2TaskAction } from '../../ui/sync-v2/task-actions.ts';
+import type { SyncKey } from './sync-locales.ts';
 import type { ExportPreviewResponse } from '../api.ts';
 import type { UiT } from '../../ui/i18n.ts';
-import { repoCreateBody } from '../../ui/sync-repository-picker.ts';
-import type { SyncLedgerWipeApplyResult, SyncLedgerWipePreview } from '../../ui/environment/space-delete-view.ts';
 
 /** 同步端点常量：**唯一来源** = `common/routes.ts`（W4 单点化），此处重导出保持既有导入面。 */
 export { SYNC_API };
 
 /** DSH credentials 中的同步 token 引用名（Host 半同值；仅供提示文案使用，值由 Host 读写） */
-export const SYNC_CREDENTIAL_REF = 'DSH_CONFIG_MANAGER_SYNC_TOKEN';
+export const SYNC_CREDENTIAL_REF = 'DSH_SYNC_LITE_SYNC_TOKEN';
 
 /** WebDAV 通道密码在 DSH credentials 中的引用名（Host 半同值；仅供提示文案使用，值由 Host 读写） */
-export const SYNC_WEBDAV_CREDENTIAL_REF = 'DSH_CONFIG_MANAGER_SYNC_WEBDAV_PASSWORD';
+export const SYNC_WEBDAV_CREDENTIAL_REF = 'DSH_SYNC_LITE_SYNC_WEBDAV_PASSWORD';
 
 /**
  * 远程同步通道类型：git（默认）或 webdav。
@@ -1193,49 +1124,6 @@ export interface AutosyncStatusResponse {
   lastRunNextRetryAt?: string;
 }
 
-/**
- * POST /sync/autosync/run 响应：**这一轮的结论**（与宿主 runOnce 的返回值同形）。
- *
- * 客户端**自己声明**这份最小视图，绝不 import 宿主 `src/sync/autosync-scheduler.ts`：
- * 那个模块拖着 node:fs / 子进程 / 定时器，一旦被浏览器 bundle 摸到就炸（跨端铁律）。
- * 字段名与宿主 `AutosyncRunResult` 逐字对齐，只省掉界面用不到的诊断字段。
- */
-export interface AutosyncRunResult {
-  status: AutosyncRunStatus;
-  direction: 'pull' | 'push' | 'both' | 'none';
-  /** skipped 的结构化原因码：'disabled' = 通道未开启、'running' = 已有轮在跑，其余见字典 */
-  skipReason?: string;
-  pushedSnapshotId?: string;
-  pulledSnapshotId?: string;
-  /** 本轮同步历史条目 id（空串 = 没产生条目，例如 disabled 跳过） */
-  historyId: string;
-  /** 本轮结束后的连续失败计数（0 = 健康） */
-  consecutiveFailures: number;
-  /** 失败/部分失败的原因原文（宿主已脱敏） */
-  error?: string;
-}
-
-/** POST /sync/autosync 请求体（transport 指定目标通道；git/webdav 各自独立）。 */
-export interface AutosyncUpdatePayload {
-  /** 目标通道（git/webdav 各自独立的开关/间隔/状态；缺省 git） */
-  transport?: SyncTransportType;
-  enabled: boolean;
-  interval?: AutosyncInterval;
-  startupMinIntervalMs?: number;
-  /** 本地改动即时触发（缺省 true） */
-  realtime?: boolean;
-  /** realtime 下的远端轮询间隔（ms；宿主 clamp 到 15s–1h） */
-  remoteCheckMs?: number;
-  /** 自动应用等级（缺省 medium） */
-  autoApplyTier?: AutosyncAutoApplyTier;
-  /** 自动应用分区白名单（缺省省略 = 仍按 autoApplyTier 分流；`[]` = 一个都不自动） */
-  autoApplySections?: SectionId[];
-  /** 自动应用失败是否整体回滚（缺省 true） */
-  rollbackOnError?: boolean;
-  /** 冲突策略（缺省 local） */
-  conflictPolicy?: AutosyncConflictPolicy;
-}
-
 /* ---------------------------------------------------------------- 同步历史 */
 
 /** 自动同步执行记录（§3.7 AutosyncHistoryEntry）。 */
@@ -1330,105 +1218,8 @@ export interface GithubValidateResponse {
   login?: string;
 }
 
-/** 仓库列表条目（宿主 `GitHubRepoSummary` 的投影；token 等秘密永不在此出现）。 */
-export interface GithubRepositorySummary {
-  /** owner/name */
-  fullName: string;
-  /** 仓库主页（展示用） */
-  htmlUrl: string;
-  /** 提交值：clone URL（https 形态，不含凭据） */
-  cloneUrl: string;
-  defaultBranch: string;
-  private: boolean;
-  fork: boolean;
-  /** 最近一次 push（ISO 8601；空仓库 → 空串） */
-  pushedAt: string;
-  /** 最近一次更新（ISO 8601；缺字段 → 空串） */
-  updatedAt: string;
-}
-
-/** GET /sync/github/repositories 响应：当前 GitHub 用户可见的仓库（按最近更新排序）。 */
-export interface GithubRepositoriesResponse {
-  ok: boolean;
-  repos: GithubRepositorySummary[];
-}
-
-/** POST /sync/github/repositories 响应：新建的仓库。
- *  **恒定私有** —— 宿主强制 private:true，客户端无法请求公开仓库。 */
-export interface GithubCreateRepositoryResponse {
-  ok: boolean;
-  repo: GithubRepositorySummary;
-}
-
 /** 同步请求选项（长操作 15 分钟；超时文案沿用 `error.syncTimeout`，分钟插值）。 */
 const SYNC_OPTS: RequestOptions = { timeoutMs: LONG_REQUEST_TIMEOUT_MS, timeoutKey: 'error.syncTimeout' };
-
-/**
- * 写入门家族的出口指引键（**白名单**，不是映射表）。
- *
- * `code → hint` 的映射只有一份，在 `routes/sync-v2-error-map.ts` 的描述符表里；
- * 这里只把它的 `hintKey`（string）收窄成 `t()` 能接受的键联合类型，并挡住
- * 「模块加了新键但文案还没落地」的情况（否则 `t()` 会渲染空串）。
- */
-const REJECTION_HINT_KEYS = ['error.mutationLockedHint', 'error.transactionRecoveryHint'] as const
-type RejectionHintKey = typeof REJECTION_HINT_KEYS[number]
-
-function asRejectionHintKey(value: string | null): RejectionHintKey | null {
-  if (value === null) return null
-  return (REJECTION_HINT_KEYS as readonly string[]).includes(value) ? value as RejectionHintKey : null
-}
-
-/**
- * 这个键**是否真的在 sync 字典里**。
- *
- * 为什么不拿翻译结果判断：`makeUiT` 缺键会回退成键名本身（`ui/i18n.ts:1252`），而 `syncT` 是
- * DSH 命名空间翻译器，缺键时的回退策略不归我们控制（可能回退 en、可能回退键名、可能抛）。
- * 用「渲染出来像不像一个键」当判据，就是拿状态标签当数据 —— 中英文案哪天写成一样会静默误判。
- * 判据只认字典本身。后来者别改成字符串比较。
- */
-function isSyncKey(value: string | null): value is SyncKey {
-  return value !== null && Object.hasOwn(syncZh, value);
-}
-
-/**
- * 出口指引取词。**顺序是契约**（SYNC-LOCK-03），改动即改变用户看到的话：
- *
- *  1. `suggestedActionKey` —— 映射层的唯一意图来源。前提：`syncT` 已注入 **且** 键确实存在。
- *     这条把「SAFE MODE」和「等一会就好」真的分开（两档各有自己的文案）。
- *  2. 回退 `hintKey` 白名单 —— **过渡期的降级通道**：`SyncApi` 没拿到 sync 翻译器时
- *     （测试、老装配点）仍给一句可用的出口指引，而不是裸键或空。
- *  3. 都没有 → 空串，调用方只显示宿主给的 reason。
- *
- * 返回空串的判空只决定「拼不拼这一段」，与「键是否存在」是两回事，不许混用。
- */
-function hostActionText(view: HostErrorView, t: UiT, syncT: ((key: SyncKey) => string) | undefined): string {
-  const actionKey = view.suggestedActionKey;
-  if (syncT !== undefined && isSyncKey(actionKey)) return syncT(actionKey).trim();
-  const hintKey = asRejectionHintKey(view.hintKey);
-  return hintKey === null ? '' : t(hintKey);
-}
-
-/**
- * 数据面「说不出」的拒绝：在通用 API 错误上附带**机器原因**与诊断碎片。
- *
- * 为什么要子类：`ConfigManagerApiError`（`client/common/infra/http.ts`）只有 `status` / `code`，
- * 而数据面 503 的 body 里根本没有 `code` —— 它给的是 `{available:false, reason, detail?}`。
- * 把 reason 丢掉，界面就只剩「服务器错误」，`unavailableReasonKey(reason, detail)` 无从下手。
- *
- * `message` 只是 `Error` 构造要求：**界面必须用 `unavailableReasonKey(reason, detail)` 渲染文案**，
- * 不要读这里的 message（那是机器码占位，不是人话）。
- */
-export class SyncV2UnavailableError extends ConfigManagerApiError {
-  readonly unavailableReason: SyncV2UnavailableReason
-  readonly detail?: string
-
-  constructor(status: number | undefined, unavailableReason: SyncV2UnavailableReason, detail?: string) {
-    super(unavailableReason, status)
-    this.name = 'SyncV2UnavailableError'
-    this.unavailableReason = unavailableReason
-    if (detail !== undefined) this.detail = detail
-  }
-}
 
 /**
  * 这个错误是不是「工作副本忙」（而不是一次失败）？
@@ -1444,134 +1235,6 @@ export function isWorkdirBusyError(error: unknown): error is ConfigManagerApiErr
   if (code === '') return false;
   return code.includes('workdir') && (code.includes('busy') || code.includes('lock'));
 }
-
-/**
- * 结构化拒绝 → 带**原因与出口**的错误（永远经 `redact`，凭据值不上行）。
- *
- * 解析交给 `routes/sync-v2-error-map.ts` 的 `describeHostError()`：分类判据只在那里维护一份，
- * 客户端不再自己拼「什么算宿主错误包」的条件（此前两处各拼一次，必然漂移）。
- *
- * 分流规则：
- *  - `kind === 'unknown'` —— HTML 兜底页 / 纯文本 / 空 body / 2xx 陌生形状 / 423 无业务包
- *    → **不是**业务拒绝，返回 null 让调用方判 `httpInvalidJson`（反代页不能说成「另一个写操作在跑」）；
- *  - 带 `unavailableReason`（数据面 `{available:false, reason}`）→ 抛 `SyncV2UnavailableError`，
- *    原因与 detail 原样上行，由界面按 `unavailableReasonKey` 说话（这里不拼人话文案）；
- *  - 其余 → 原因逐字取宿主文案（它已按锁分类本地化过，客户端再猜只会更差），再补出口指引。
- */
-function hostRejectionError(
-  t: UiT,
-  answer: JsonAnswer<unknown>,
-  syncT?: (key: SyncKey) => string,
-): ConfigManagerApiError | null {
-  const view = describeHostError({ httpStatus: answer.status, body: answer.body });
-  if (view.kind === 'unknown') return null;
-  if (view.unavailableReason !== undefined) {
-    return new SyncV2UnavailableError(answer.status, view.unavailableReason, view.detail);
-  }
-  if (view.serverMessage === null) return null;
-  const reason = redact(view.serverMessage);
-  const action = hostActionText(view, t, syncT);
-  return new ConfigManagerApiError(
-    action === '' ? reason : reason + ' ' + action,
-    answer.status,
-    view.code ?? undefined,
-  );
-}
-
-/**
- * 把「状态码 + 应答体」收成 `SyncV2Result`（Sync 2.0 数据面专用）。
- *
- * 形状判据只有一条：`available` 必须是布尔 —— 判别联合的其余部分由服务端与界面双方的类型钉住。
- * 形状不符说明这不是数据面的答案（反代兜底页、老宿主、路径被别人占了），此时**不猜**：
- * 抛带状态码的错误，让装配层如实报错，而不是把陌生 JSON 冒充成「读不出」。
- *
- * **结构化拒绝优先于形状不符**（2026-12-12 真机，用户实测）：首次进同步页点「从远端合并到本机」，
- * `/sync/v2/run` 被写入门以 `423 {error, code:'mutation-locked'}` 挡回（宿主日志
- * `mutation lock blocked: op=sync-v2-run reason=locked detail=owner op=…`）；修前这里只认
- * `available` 布尔，于是**有原因、有机器码**的应答被降级成 `error.httpInvalidJson`
- * 「HTTP 423: 无效的 JSON 响应」—— 真因（锁被谁占 / 保护中）当场丢失，用户只能反复点。
- * 现在非 2xx 且体是宿主错误包 → 按码说原因；**非 JSON 兜底页与陌生 JSON 仍判 httpInvalidJson**
- * （真·反代/网关页不是业务拒绝，不能被说成「另一个写操作在跑」）。
- */
-function syncV2Answer<R>(
-  answer: JsonAnswer<unknown>,
-  t: UiT,
-  syncT?: (key: SyncKey) => string,
-): SyncV2Result<R> {
-  const body = answer.body;
-  if (typeof body === 'object' && body !== null && typeof (body as { available?: unknown }).available === 'boolean') {
-    return body as SyncV2Result<R>;
-  }
-  // 只有「非 2xx + 可读的宿主错误包」才算结构化拒绝：2xx 里的 `{error}` 是陌生形状，走下面的兜底。
-  const rejection = answer.status >= 400 ? hostRejectionError(t, answer, syncT) : null;
-  if (rejection !== null) throw rejection;
-  throw new ConfigManagerApiError(t('error.httpInvalidJson', { status: String(answer.status) }), answer.status);
-}
-
-/**
- * `POST /sync/v2/run` 回的执行报告（v2 任务队列的一轮消费）。
- *
- * 只声明界面要用来判断「这一轮到底怎么了」的五个计数/终态，不把引擎内部结构搬进客户端：
- * `failed` 与 `retried` 的区别是「落终态」还是「排队等退避」，用户看到的处置完全不同。
- */
-export interface SyncV2PluginRemovalReport {
-  readonly name: string
-  readonly version: string
-  readonly reinstallTarget: string
-  readonly ok: boolean
-  readonly message?: string
-}
-
-/** issue #176：本轮保留的插件与原因（与 v1 `ApplyItemsResponse.pluginRemovalSkipped` 同形）。 */
-export interface SyncV2PluginRemovalSkipped {
-  readonly name: string
-  readonly reason: string
-  readonly ancestorVersion?: string
-  readonly localVersion?: string
-}
-
-/** issue #176：远端已删、本机改过版本 ⇒ 待人工确认的插件。 */
-export interface SyncV2PluginRemovalConflict {
-  readonly name: string
-  readonly ancestorVersion: string
-  readonly localVersion: string
-}
-
-export interface SyncV2RunReport {
-  readonly claimed: number
-  readonly succeeded: number
-  readonly failed: number
-  readonly retried: number
-  readonly stopped: 'idle' | 'limit' | 'aborted'
-  readonly remoteMissing?: boolean
-  /** issue #176 / #178：v2 同步轮里跟随远端删除插件的执行结果、保留项与版本冲突。 */
-  readonly pluginRemovals?: readonly SyncV2PluginRemovalReport[]
-  readonly pluginRemovalSkipped?: readonly SyncV2PluginRemovalSkipped[]
-  readonly pluginRemovalConflicts?: readonly SyncV2PluginRemovalConflict[]
-}
-
-/**
- * `POST /sync/v2/run` 的应答数据。
- *
- * `busy` 是**正常结果**（同一时刻只许一轮），不是错误码：调用方据此说「已有一轮在跑」，
- * 而不是重试。`report` 在 `busy` / 仅入队时为 null —— 没有报告就是没有报告，不补零。
- */
-export interface SyncV2RunResponse {
-  readonly enqueued: readonly string[]
-  readonly busy: boolean
-  readonly report: SyncV2RunReport | null
-}
-
-/**
- * `previewDiff()` 的返回：**三段互斥**，对应失败真正发生的那一层。
- *
- * 为什么不用一个 `Result` 包住异常：同步域里「没拿到应答」「拿到的不是数据面答案」「数据面说读不出」
- * 的下一步处置完全不同（重试网络 / 升级宿主 / 看原因码），压成一句话用户无从下手。
- */
-export type SyncDiffFetch =
-  | { readonly stage: 'answer'; readonly answer: SyncV2Result<SyncV2DiffView> }
-  | { readonly stage: 'request-failed'; readonly detail: string }
-  | { readonly stage: 'shape-mismatch'; readonly status: number }
 
 /** 远程同步浏览器半数据入口（备份与迁移页第 4 个 tab 的注入业务面） */
 export class SyncApi {  readonly t: UiT
@@ -1601,404 +1264,6 @@ export class SyncApi {  readonly t: UiT
     const { workDirDetail, ...rest } = opts
     const path = workDirDetail === false ? SYNC_API.status + '?detail=0' : SYNC_API.status
     return getJson<SyncStatusResponse>(path, this.t, { ...SYNC_OPTS, ...rest });
-  }
-
-  /* ------------------------------------------------ Sync 2.0 数据面（只读） */
-
-  /**
-   * Sync 2.0：任务队列列表（**只读**）。`state` 缺省 = 全部状态。
-   *
-   * 返回的是判别联合 `SyncV2Result`，`available:false` 是**正常答案**（路由用 501/503 表达「我说不出」），
-   * 因此这里**不把非 2xx 抛成异常** —— 原因码 `reason` 必须原样到界面，否则「读不出」会被渲染成
-   * 一条红色错误。真正抛异常的只有：网络失败、超时、应答不是 JSON、应答体连 `available` 都不是。
-   */
-  async getSyncV2Tasks(state?: string): Promise<SyncV2Result<SyncV2TaskRow[]>> {
-    const path = state === undefined
-      ? SYNC_V2_API.tasks
-      : SYNC_V2_API.tasks + '?state=' + encodeURIComponent(state);
-    return syncV2Answer<SyncV2TaskRow[]>(await getJsonAnswer<unknown>(path, this.t, SYNC_OPTS), this.t, this.syncT);
-  }
-
-  /** Sync 2.0：概览计数（本机独有 / 远端独有 / 冲突 / 失败任务 / 活跃设备）。缺数据源 → `available:false`。 */
-  async getSyncV2Dashboard(): Promise<SyncV2Result<SyncV2DashboardView>> {
-    return syncV2Answer<SyncV2DashboardView>(
-      await getJsonAnswer<unknown>(SYNC_V2_API.dashboard, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /**
-   * Sync 2.0：设备表（本机优先；`current` 由引擎指明，客户端不拿主机名猜）。缺数据源 → `available:false`。
-   */
-  async getSyncV2Devices(): Promise<SyncV2Result<SyncV2DevicesView>> {
-    return syncV2Answer<SyncV2DevicesView>(
-      await getJsonAnswer<unknown>(SYNC_V2_API.devices, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /**
-   * Sync 2.0：**差异预览**（六类对象差异，只读）。
-   *
-   * 为什么返回值比另外三个读端点多一层：这一屏要回答「**哪一步**没说成话」，而失败发生在
-   * 三个互不相同的地方，混成一个布尔就没法给用户可执行的下一步 ——
-   * - `request-failed`：连应答都没拿到（网络 / 超时 / 应答不是 JSON / 网关兜底页）；
-   * - `shape-mismatch`：拿到了应答，但它不是数据面的信封（反代页 / 老宿主 / 路径被占）——
-   *   这一档**不许**冒充「读不出」，否则界面会把陌生 JSON 说成「引擎未实现」；
-   * - `answer`：真正的数据面答案（`available:false` 是**正常答案**，原因码原样往上传）。
-   *
-   * 三段由**控制流**分开（每一段各自 try/catch），不靠字符串匹配错误消息。
-   * `groupId` 不传：v2 尚无 group 注册表，`scanLocal` / `observeRemote` 一律按「当前生效通道」语义忽略它
-   * （见 `src/sync/v2/engine/section-scan.ts` 文件头）。
-   */
-  async previewDiff(): Promise<SyncDiffFetch> {
-    return await this.requestPreviewDiff({});
-  }
-
-  /**
-   * 概览首屏专用：允许服务端先返回上一次成功的差异快照（响应 `data.cacheAgeMs` 存在 ⇒ stale）。
-   * 只用于「先画出来 + 马上重验」的预览场景；真正要看差异 / 推前核对的入口仍走 `previewDiff()`。
-   */
-  async previewDiffCached(): Promise<SyncDiffFetch> {
-    return await this.requestPreviewDiff({ preferCache: true });
-  }
-
-  private async requestPreviewDiff(body: Record<string, unknown>): Promise<SyncDiffFetch> {
-    let raw: JsonAnswer<unknown>;
-    try {
-      raw = await postJsonAnswer<unknown>(SYNC_V2_API.diff, body, this.t, SYNC_OPTS);
-    } catch (error) {
-      return { stage: 'request-failed', detail: error instanceof Error ? error.message : String(error) };
-    }
-    try {
-      // 与其余 9 处同口径注入 `syncT`（SYNC-LOCK-04）：差异预览撞 SAFE MODE 时也要给出分档建议。
-      return { stage: 'answer', answer: syncV2Answer<SyncV2DiffView>(raw, this.t, this.syncT) };
-    } catch (error) {
-      // 宿主结构化拒绝（423 写入门家族、400 invalid JSON body、405 method not allowed 等）不是「形状不对」：
-      // 只要是 4xx/5xx 的业务错误对象（`syncV2Answer` 已过滤非对象与 2xx），就归入 request-failed。
-      if (error instanceof ConfigManagerApiError && error.status !== undefined && error.status >= 400) {
-        return { stage: 'request-failed', detail: error.message };
-      }
-      return { stage: 'shape-mismatch', status: raw.status };
-    }
-  }
-
-  /**
-   * Sync 2.0：一份历史快照里的**对象清单**（`GET ?snapshotId=` → `path` / `hash` / `size`）。
-   *
-   * 这是「挑对象逐个恢复」的唯一数据源：`restoreObject` 的入参就是 `(path, hash)`，
-   * 没有这份清单就没法知道一份快照里有什么、能恢复什么。
-   * 读不出时 `available:false`：`nonObjectSections` 非空还意味「objects 不是全部内容」，
-   * 界面不许把空清单说成「这份快照没有东西」。
-   */
-  async snapshotObjects(snapshotId: string): Promise<SyncV2Result<SyncV2SnapshotObjects>> {
-    const path = SYNC_V2_API.snapshotObjects + '?snapshotId=' + encodeURIComponent(snapshotId);
-    return syncV2Answer<SyncV2SnapshotObjects>(await getJsonAnswer<unknown>(path, this.t, SYNC_OPTS), this.t, this.syncT);
-  }
-
-  /** Sync 2.0：列出当前通道的远端多版本时间线（`GET /sync/v2/versions`），供「回到某一版」使用。 */
-  async v2Versions(opts: { limit?: number; fetch?: boolean } = {}): Promise<SyncV2Result<{ versions: SyncSnapshotLite[] }>> {
-    const params = new URLSearchParams();
-    if (opts.limit !== undefined) params.set('limit', String(opts.limit));
-    if (opts.fetch === false) params.set('fetch', '0');
-    const query = params.toString();
-    const path = query === '' ? SYNC_V2_API.versions : `${SYNC_V2_API.versions}?${query}`;
-    return syncV2Answer<{ versions: SyncSnapshotLite[] }>(await getJsonAnswer<unknown>(path, this.t, SYNC_OPTS), this.t, this.syncT);
-  }
-
-  /**
-   * Sync 2.0：恢复**单个对象**到指定版本（写路径，过宿主写入门）。
-   *
-   * 为什么一次只一个：宿主端口的入参就是 `(path, hash)`，没有批量端点。批量语义由调用方
-   * **串行**套（`ui/sync-restore.ts` 的 `runRestoreSerially`）—— 逐项结果各自回来，
-   * 已成功的项**不因后面的失败而回滚**（每项都是独立的一次写 + 它自己的安全副本）。
-   *
-   * 返回 `available:true` 时 `action` 区分 `restored`（真写了盘）与 `noop`（目标内容已经是这一版，
-   * 没写盘 → 也就没有安全副本）。失败是 `available:false` + 原因码，不是异常。
-   */
-  async restoreObject(path: string, hash: string): Promise<SyncV2Result<SyncV2RestoreResult>> {
-    return syncV2Answer<SyncV2RestoreResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.restore, { path, hash }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /**
-   * D6-B：按所选版本批量恢复（一次写门；整批证据校验失败 → 404 零写入；逐项结果）。
-   * 客户端确认后只发这一次请求，进度由运行中心按 operation run 展示。
-   */
-  async restoreBatch(
-    snapshotId: string,
-    items: readonly { path: string; hash: string; expectedCurrentHash?: string | null }[],
-  ): Promise<SyncV2Result<SyncV2RestoreBatchResult>> {
-    return syncV2Answer<SyncV2RestoreBatchResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.restoreBatch, { snapshotId, items }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** D3-A：列出保留中的恢复前安全副本（只元数据 + 退回 planId）。 */
-  async listRestoreCopies(): Promise<SyncV2Result<{ copies: SyncV2RestoreCopy[] }>> {
-    return syncV2Answer<{ copies: SyncV2RestoreCopy[] }>(
-      await getJsonAnswer<unknown>(SYNC_V2_API.restoreCopies, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** D3-A：按 planId 退回一份安全副本（写门；盘面变化 → 409 plan-changed）。 */
-  async applyRestoreCopy(token: string, planId: string): Promise<SyncV2Result<SyncV2RestoreCopyApplyResult>> {
-    return syncV2Answer<SyncV2RestoreCopyApplyResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.restoreCopies, { action: 'apply', token, planId }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：读取单条对象路径的三侧冲突摘要（`POST /sync/v2/conflict`，只读）。 */
-  async getSyncV2Conflict(path: string): Promise<SyncV2Result<SyncV2ConflictView>> {
-    return syncV2Answer<SyncV2ConflictView>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.conflict, { path }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：列出所有未裁决的对象级冲突（`POST /sync/v2/conflict { action: 'list' }`，只读）。 */
-  async listSyncV2Conflicts(): Promise<SyncV2Result<{ conflicts: SyncV2ConflictSummary[] }>> {
-    return syncV2Answer<{ conflicts: SyncV2ConflictSummary[] }>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.conflict, { action: 'list' }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：三段式对象级冲突裁决（`POST /sync/v2/conflict { action: 'resolve', path, choice, planId }`，过写门）。 */
-  async resolveSyncV2Conflict(
-    path: string,
-    choice: SyncV2ConflictResolutionChoice,
-    planId: string,
-  ): Promise<SyncV2Result<SyncV2ConflictResolveResult>> {
-    return syncV2Answer<SyncV2ConflictResolveResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.conflict, { action: 'resolve', path, choice, planId }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：批量对象级冲突裁决（`POST /sync/v2/conflict { action: 'resolve-batch', items, choice }`，过写门；不提供 delete）。 */
-  async resolveSyncV2ConflictBatch(
-    items: readonly SyncV2ConflictBatchItem[],
-    choice: SyncV2ConflictBatchChoice,
-  ): Promise<SyncV2Result<SyncV2ConflictBatchResult>> {
-    return syncV2Answer<SyncV2ConflictBatchResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.conflict, { action: 'resolve-batch', items, choice }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：列出已提交（含 `.done`）的可撤销同步事务摘要（`POST /sync/v2/undo { action: 'list' }`，只读，cursor 分页 + 筛选）。 */
-  async listSyncV2UndoTxs(request: SyncV2UndoListRequest = {}): Promise<SyncV2Result<SyncV2UndoListPage>> {
-    const body = { action: 'list', ...request };
-    return syncV2Answer<SyncV2UndoListPage>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.undo, body, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：账本只读详情（逐路径当时动作 + 当前撤销判定；`POST /sync/v2/undo { action: 'detail' }`）。 */
-  async getSyncV2UndoDetail(txId: string): Promise<SyncV2Result<SyncV2UndoDetail>> {
-    return syncV2Answer<SyncV2UndoDetail>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.undo, { action: 'detail', txId }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：账本只读差异（只接受该事务记录过的路径；`POST /sync/v2/undo { action: 'diff' }`）。 */
-  async getSyncV2UndoDiff(txId: string, path: string): Promise<SyncV2Result<SyncV2UndoDiff>> {
-    return syncV2Answer<SyncV2UndoDiff>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.undo, { action: 'diff', txId, path }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：生成指定事务的精确撤销计划（`POST /sync/v2/undo`，只算不做，产出 `planId`）。 */
-  async planSyncV2Undo(txId: string): Promise<SyncV2Result<SyncV2UndoView>> {
-    return syncV2Answer<SyncV2UndoView>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.undo, { txId }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：三段式精确撤销执行（`POST /sync/v2/undo { action: 'apply', txId, planId }`，过写门）。 */
-  async applySyncV2Undo(txId: string, planId: string): Promise<SyncV2Result<SyncV2UndoApplyResult>> {
-    return syncV2Answer<SyncV2UndoApplyResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.undo, { action: 'apply', txId, planId }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：账本与 base-blobs 的占用 + 当前清理计划摘要（`GET /sync/v2/ledger`，只读）。 */
-  async getSyncV2LedgerSpace(): Promise<SyncV2Result<SyncV2LedgerSpaceStats>> {
-    return syncV2Answer<SyncV2LedgerSpaceStats>(
-      await getJsonAnswer<unknown>(SYNC_V2_API.ledger, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /**
-   * 统一同步命名空间：读取数据位置视图（`GET /sync/v2/namespace`，只读）。
-   *
-   * 返回体目前是单个 `SyncV2NamespaceView`，同步队随后会改为 `{ views: SyncV2NamespaceView[] }`；
-   * 这里不假设形状，由 `parseSyncNamespaceViews` 同时兼容两者。
-   */
-  async getSyncV2Namespace(): Promise<SyncV2Result<unknown>> {
-    return syncV2Answer<unknown>(
-      await getJsonAnswer<unknown>(SYNC_V2_API.namespace, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** 统一同步命名空间：迁移预览（`POST { action: 'migrate-preview', channel? }`，只读，产出 planId）。 */
-  async previewSyncV2NamespaceMigration(channel?: SyncNamespaceChannel): Promise<SyncV2Result<SyncNamespaceMigrationPreview>> {
-    const body = channel === undefined
-      ? { action: 'migrate-preview' }
-      : { action: 'migrate-preview', channel };
-    return syncV2Answer<SyncNamespaceMigrationPreview>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.namespace, body, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** 统一同步命名空间：执行迁移（`POST { action: 'migrate-apply', planId, channel? }`，过写门）。 */
-  async applySyncV2NamespaceMigration(planId: string, channel?: SyncNamespaceChannel): Promise<SyncV2Result<SyncNamespaceMigrationResult>> {
-    const body = channel === undefined
-      ? { action: 'migrate-apply', planId }
-      : { action: 'migrate-apply', planId, channel };
-    return syncV2Answer<SyncNamespaceMigrationResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.namespace, body, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** 统一同步命名空间：重置本机旧 v2 基线预览（`POST { action: 'baseline-reset-preview', channel? }`，只读）。 */
-  async previewSyncV2BaselineReset(channel?: SyncNamespaceChannel): Promise<SyncV2Result<SyncNamespaceBaselineResetPreview>> {
-    const body = channel === undefined
-      ? { action: 'baseline-reset-preview' }
-      : { action: 'baseline-reset-preview', channel };
-    return syncV2Answer<SyncNamespaceBaselineResetPreview>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.namespace, body, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** 统一同步命名空间：执行重置本机旧 v2 基线（`POST { action: 'baseline-reset-apply', planId, channel? }`，过写门；远端零写入）。 */
-  async applySyncV2BaselineReset(planId: string, channel?: SyncNamespaceChannel): Promise<SyncV2Result<SyncNamespaceBaselineResetResult>> {
-    const body = channel === undefined
-      ? { action: 'baseline-reset-apply', planId }
-      : { action: 'baseline-reset-apply', planId, channel };
-    return syncV2Answer<SyncNamespaceBaselineResetResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.namespace, body, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：手动清理预览（`POST /sync/v2/ledger { action: 'preview' }`，只读，产出 planId）。 */
-  async previewSyncV2LedgerCleanup(): Promise<SyncV2Result<SyncV2SpaceCleanupPreview>> {
-    return syncV2Answer<SyncV2SpaceCleanupPreview>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.ledger, { action: 'preview' }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：三段式手动清理执行（`POST /sync/v2/ledger { action: 'apply', planId }`，过写门）。 */
-  async applySyncV2LedgerCleanup(planId: string): Promise<SyncV2Result<SyncV2SpaceCleanupApplyResult>> {
-    return syncV2Answer<SyncV2SpaceCleanupApplyResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.ledger, { action: 'apply', planId }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：统一「占用与删除」页的账本整块 wipe 预览（`POST /sync/v2/ledger { action: 'wipe-preview' }`，只读）。 */
-  async previewSyncV2LedgerWipe(): Promise<SyncV2Result<SyncLedgerWipePreview>> {
-    return syncV2Answer<SyncLedgerWipePreview>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.ledger, { action: 'wipe-preview' }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /** Sync 2.0：统一「占用与删除」页的账本整块 wipe 执行（`POST /sync/v2/ledger { action: 'wipe-apply', planId }`，过写门）。 */
-  async applySyncV2LedgerWipe(planId: string): Promise<SyncV2Result<SyncLedgerWipeApplyResult>> {
-    return syncV2Answer<SyncLedgerWipeApplyResult>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.ledger, { action: 'wipe-apply', planId }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /**
-   * Sync 2.0：单个任务的写动作（取消 / 暂停 / 恢复）。
-   *
-   * 走 `POST /sync/v2/tasks`（与列表 GET **同一条 path**，宿主在 handler 内按 method 分发），
-   * 体形状 `{ action, id }` 与 `src/routes/sync-v2.ts` 的 POST 分支逐字一致。
-   *
-   * 拒绝也是数据面答案，所以用 `postJsonAnswer` 而不是 `postJson`：
-   * - 任务不存在 → 404 `not-found`；
-   * - 队列状态不允许（例如对 `running` 任务暂停）→ 503 `state-unreadable`，`detail` 带队列错误码。
-   * 两种都原样交回调用方按 `reason` 说人话，**不**包装成 `{ok:true}`，也不抛成整页红条。
-   */
-  async postSyncV2TaskAction(
-    action: SyncV2TaskAction,
-    id: string,
-  ): Promise<SyncV2Result<{ id: string; action: SyncV2TaskAction }>> {
-    return syncV2Answer<{ id: string; action: SyncV2TaskAction }>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.tasks, { action, id }, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
-  }
-
-  /**
-   * Sync 2.0：**跑一轮同步**（一键同步的 v2 执行路径）。
-   *
-   * 与只读端点同一口径：`available:false` 是正常答案（501 `engine-not-implemented` = 宿主没接运行入口，
-   * 503 = 未配置通道 / 参数被拒），原因码原样交回调用方说人话；只有网络失败、超时、
-   * 应答连 `available` 都不是才抛。
-   *
-   * **`sections` 为空不发请求**：由调用方（`runV2SyncAndClassify`）先拦，宿主侧也会 400 ——
-   * 两侧都不猜「全部」，因为猜了就是替用户决定动哪些分区。
-   */
-  async runSyncV2(
-    sections: readonly SectionId[],
-    options?: { readonly direction?: 'pull' | 'push' | 'bidirectional' },
-  ): Promise<SyncV2Result<SyncV2RunResponse>> {
-    const payload = options?.direction === undefined
-      ? { action: 'run', sections }
-      : { action: 'run', sections, direction: options.direction };
-    return syncV2Answer<SyncV2RunResponse>(
-      await postJsonAnswer<unknown>(SYNC_V2_API.run, payload, this.t, SYNC_OPTS),
-      this.t,
-      this.syncT,
-    );
   }
 
   /**
@@ -2092,23 +1357,6 @@ export class SyncApi {  readonly t: UiT
     return postJson<GithubValidateResponse>(SYNC_API.githubValidate, {}, this.t, SYNC_OPTS);
   }
 
-  /** 列出当前 GitHub 用户可见的仓库（供「选择已有仓库」下拉；只读，不改任何状态）。
-   *  未登录 / token 失效 → 401，由调用方按「先登录」引导处理。 */
-  async githubListRepositories(): Promise<GithubRepositoriesResponse> {
-    return getJson<GithubRepositoriesResponse>(SYNC_API.githubRepositories, this.t, SYNC_OPTS);
-  }
-
-  /** 新建仓库并返回其信息（供「新建仓库」表单；**宿主强制私有**，
-   *  描述为空则不传该字段）。名称非法 / 已存在 → 422，由调用方展示原因。 */
-  async githubCreateRepository(name: string, description = ''): Promise<GithubCreateRepositoryResponse> {
-    return postJson<GithubCreateRepositoryResponse>(
-      SYNC_API.githubRepositories,
-      repoCreateBody(name, description),
-      this.t,
-      SYNC_OPTS,
-    );
-  }
-
   /** 同步历史：列出本地祖先快照 + 自动同步执行记录（按 createdAt 倒序合并）。 */
   async history(): Promise<SyncHistoryResponse> {
     return getJson<SyncHistoryResponse>(SYNC_API.history, this.t, SYNC_OPTS);
@@ -2132,43 +1380,6 @@ export class SyncApi {  readonly t: UiT
   /** 取消/清理差异确认会话（丢弃临时 ZIP，零副作用）。 */
   async cancel(syncSessionId: string): Promise<{ ok: boolean }> {
     return postJson<{ ok: boolean }>(SYNC_API.cancel, { syncSessionId }, this.t, SYNC_OPTS);
-  }
-
-  /** 自动同步状态（GET /sync/autosync 返回全部通道的 { git, webdav }，各自独立）。 */
-  async autosyncStatusAll(): Promise<Record<SyncTransportType, AutosyncStatusResponse>> {
-    return getJson<Record<SyncTransportType, AutosyncStatusResponse>>(SYNC_API.autosync, this.t, SYNC_OPTS);
-  }
-
-  /** 自动同步状态（指定通道；从全部通道状态中取）。 */
-  async autosyncStatus(transport: SyncTransportType = 'git'): Promise<AutosyncStatusResponse> {
-    const all = await this.autosyncStatusAll();
-    return all[transport];
-  }
-
-  /** 自动同步配置更新（POST /sync/autosync；payload.transport 指定目标通道）。 */
-  async autosyncUpdate(payload: AutosyncUpdatePayload): Promise<AutosyncStatusResponse> {
-    return postJson<AutosyncStatusResponse>(SYNC_API.autosync, payload, this.t, SYNC_OPTS);
-  }
-
-  /**
-   * 立即运行一轮自动同步（POST /sync/autosync/run）：unlanded / 失败分区的重试入口。
-   *
-   * 与定时轮**同一份实现**（宿主 `scheduler.runOnce`），因此保留该通道的 `rollbackOnError`
-   * 语义 —— 关掉回滚后部分落地的分区，走这条路能把剩下的部分补齐，且不需要人工重走一遍
-   * 「合并 → 逐项确认」。手动一键同步（`runSyncSmart` → `applyItems`）也能关掉整体回滚（确认屏
-   * 的开关，缺省仍开），但它要人工确认、且只对那一份子计划生效；无人值守的补跑用这条。
-   *
-   * 超时 300 s 是刻意的：**服务端同步等待一整轮**（内部单轮上限 120 s，还会按 pendingTriggers
-   * 串行补跑 —— 一条请求可能等于 N 轮），所以上限必须高于单轮；套同步族的 8 s 快速失败档只会
-   * 得到一堆「超时但实际成功」的假失败。**超时只代表本次请求没等到回执**：宿主可能仍在写盘，
-   * 再点一次会得到 skipped/running —— 那是「还在跑」，不是「坏了」。
-   * **不改 SYNC_OPTS**：只读查询仍靠那份短档。
-   *
-   * `status: 'skipped'` 不是失败：`skipReason: 'disabled'` = 通道未开启、`'running'` = 已有轮在跑，
-   * 调用方按结论展示即可（宿主把这两种都当合法结论回 200）。
-   */
-  async autosyncRun(transport: SyncTransportType = 'git'): Promise<AutosyncRunResult> {
-    return postJson<AutosyncRunResult>(SYNC_API.autosyncRun, { transport }, this.t, { ...SYNC_OPTS, timeoutMs: 300_000 });
   }
 
   /** 保存同步分区选择（POST /sync/selection）：模式 + 勾选分区持久化到 Host。
@@ -2211,8 +1422,4 @@ export class SyncApi {  readonly t: UiT
     return postJson<MergePreviewResponse>(SYNC_API.mergePreview, payload, this.t, SYNC_OPTS);
   }
 
-  /** Phase 7 迁移前咨询（只读健康评分 + 建议）：对远端快照生成咨询报告。 */
-  async consult(input: SyncPushPayload & { type: 'remote-snapshot'; id: string; snapshotId?: string }): Promise<ConsultReport> {
-    return postJson<ConsultReport>(CONFIG_MANAGER_API.consult, input, this.t, SYNC_OPTS);
-  }
 }

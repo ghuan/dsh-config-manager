@@ -5,8 +5,6 @@ import { ChannelConfigDialog } from './ChannelConfigDialog.tsx'
 import { ChannelClearConfirmDialog } from './ChannelClearConfirmDialog.tsx'
 import { SyncSettingsDialog } from './SyncSettingsDialog.tsx'
 import { SyncPushDialogs } from './SyncPushDialogs.tsx'
-import { SyncDiffDialog } from './SyncDiffDialog.tsx'
-import { SyncRestoreDialog } from './SyncRestoreDialog.tsx'
 import { formOfSyncUiState, type SyncPanelController } from './use-sync-panel-controller.ts'
 
 export interface SyncDialogsHostProps {
@@ -28,9 +26,7 @@ export function SyncDialogsHost({ api, t, cmT, ctrl }: SyncDialogsHostProps) {
     toggleSyncSection, setSessionsLimit, setSessionsInclude, setPluginDataSelection,
     setEncrypt, setPluginSwitch, setIncludeSecrets,
     persistEncryptPassword, persistDecryptPassword, clearSavedDecryptPassword,
-    toggleAutosync, updateAutosyncInterval, updateAutosyncOptions,
     cloudIssues, pushView, githubView,
-    diffOpen, setDiffOpen, restoreOpen, setRestoreOpen,
   } = ctrl
 
   return (
@@ -95,12 +91,7 @@ export function SyncDialogsHost({ api, t, cmT, ctrl }: SyncDialogsHostProps) {
           setPluginDataSelection(state.channel, nextSections, nextDataInclude, nextAssetsInclude)
         }}
         onTogglePluginSwitch={(key, next) => { setPluginSwitch(state.channel, key, next) }}
-        busy={state.busy !== null}
-        onToggleAutosync={(enabled) => { void toggleAutosync(state.channel, enabled) }}
-        onUpdateAutosyncInterval={(interval) => { void updateAutosyncInterval(state.channel, interval) }}
-        onUpdateAutosyncOptions={(patchOptions) => updateAutosyncOptions(state.channel, patchOptions)}
         settings={chState}
-        {...(state.statusInfo?.pendingMerge === undefined ? {} : { pendingMerge: state.statusInfo.pendingMerge })}
         onToggleEncrypt={(next) => { setEncrypt(state.channel, next) }}
         onToggleIncludeSecrets={(next) => { setIncludeSecrets(state.channel, next) }}
         onPatchSettings={(patchSettings) => { patchChannelOf(state.channel, patchSettings) }}
@@ -127,15 +118,6 @@ export function SyncDialogsHost({ api, t, cmT, ctrl }: SyncDialogsHostProps) {
         onCloseReport={closePushReport}
       />
 
-      <SyncDiffDialog open={diffOpen} api={api} t={t} onClose={() => { setDiffOpen(false) }} />
-
-      <SyncRestoreDialog
-        open={restoreOpen}
-        api={api}
-        t={t}
-        snapshots={chState.v2Snapshots}
-        onClose={() => { setRestoreOpen(false) }}
-      />
     </>
   )
 }

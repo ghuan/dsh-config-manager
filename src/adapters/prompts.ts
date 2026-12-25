@@ -116,7 +116,7 @@ export function mergePromptIntoLine(raw: unknown, prompt: PromptExportEntry): Re
 
 /** 由导出条目构造「重建行」raw（Create 导入用；行名取自来源行，缺失时用占位名） */
 export function buildPromptLine(lineId: string, prompt: PromptExportEntry): Record<string, unknown> {
-  const name = prompt.sourceLineName ?? 'dsh-config-manager';
+  const name = prompt.sourceLineName ?? 'dsh-sync-lite';
   if (prompt.kind === 'planMode') {
     return { id: lineId, name, config: { planMode: { sections: [{ name: prompt.name, text: prompt.text }] } } };
   }

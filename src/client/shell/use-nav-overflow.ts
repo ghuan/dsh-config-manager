@@ -10,10 +10,9 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'home', label: 'nav.home' },
-  { id: 'library', label: 'library.title' },
+  { id: 'export', label: 'nav.export' },
+  { id: 'import', label: 'nav.import' },
   { id: 'sync', label: 'nav.sync' },
-  { id: 'environment', label: 'environment.title' },
 ]
 
 const NAV_GAP = 4

@@ -1,7 +1,7 @@
 /**
  * 备份文件管理 —— 框架无关纯函数层（node 可测）。
  *
- * 管理 $DSH_HOME/dsh-config-manager/exports 下的导出 ZIP 产物：
+ * 管理 $DSH_HOME/dsh-sync-lite/exports 下的导出 ZIP 产物：
  *  - 手动导出（host /export 路由）与定时备份（BackupScheduler）共用该目录；
  *  - 定时备份产物用独立前缀（dsh-config-auto-）与手动导出（dsh-config-）区分：
  *    ① 备份文件列表展示来源（Badge）；② cache-cleaner 的 exports 7 天回收

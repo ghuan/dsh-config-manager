@@ -93,7 +93,7 @@ export interface ExporterOptions {
   /** m1：每导出一个分区前调用（真实进度埋点；不传则无埋点） */
   onSection?: (info: SectionProgress) => void;
   /**
-   * 插件数据目录（文件级 vault 位于 <vaultDataDir>/vault，缺省 <homeDir>/dsh-config-manager）。
+   * 插件数据目录（文件级 vault 位于 <vaultDataDir>/vault，缺省 <homeDir>/dsh-sync-lite）。
    * includeSecrets=false 时导出会自动刷新 vault；宿主自定义 dataDir 时应注入实际值
    * （HostContext 不携带 dataDir，故经选项注入）。
    */
@@ -161,7 +161,7 @@ export class Exporter {
     this.now = opts.now ?? (() => new Date());
     this.msg = opts.msg ?? msgOf(opts.ctx);
     this.onSection = opts.onSection;
-    this.vaultDataDir = opts.vaultDataDir ?? path.join(opts.ctx.homeDir, 'dsh-config-manager');
+    this.vaultDataDir = opts.vaultDataDir ?? path.join(opts.ctx.homeDir, 'dsh-sync-lite');
     this.memoryBudget = opts.memoryBudget;
     this.bundleLimits = opts.bundleLimits ?? BUNDLE_ZIP_LIMITS;
   }

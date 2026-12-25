@@ -51,7 +51,7 @@ async function makeFixture(): Promise<Fixture> {
   // 而引擎内部一律 realpath ⇒ 断言必须比规范化后的路径。
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cm-rollback-sensitive-')))
   const homeDir = path.join(root, 'home')
-  const dataDir = path.join(homeDir, 'dsh-config-manager')
+  const dataDir = path.join(homeDir, 'dsh-sync-lite')
   const ws = path.join(root, 'ws')
   const logFile = path.join(homeDir, 'sessions', 'proj-key', 'session-1111', 'session-1111.jsonl.zstd')
   await fs.mkdir(path.dirname(logFile), { recursive: true })

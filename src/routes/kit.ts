@@ -1,5 +1,5 @@
 /**
- * 宿主路由 kit —— \`/api/dsh-config-manager/*\` 全部路由的**唯一入口**与唯一基础设施。
+ * 宿主路由 kit —— \`/api/dsh-sync-lite/*\` 全部路由的**唯一入口**与唯一基础设施。
  *
  * 为什么存在（host-entry 审计 F-02/F-03/F-05）：
  * - 改造前 **65** 条路由各自手写「围栏 + 方法判定 + body 解析 + try/catch + 错误映射」，
@@ -29,7 +29,7 @@ import { invalidateEngineLocale } from '../core/engine-locale.ts'
 import { TransactionRecoveryRequiredError } from '../core/phase3-host.ts'
 import { EnvironmentLockUnavailableError } from '../utils/env-lock.ts'
 import { errorMessage } from '../utils/guards.ts'
-import { lockCodeOf } from './sync-v2-error-map.ts'
+import type { LockBlockReason } from '../utils/env-lock.ts'
 import { engineMsg } from './messages.ts'
 
 /* --------------------------------------------------------------- 路由形状 */
@@ -68,7 +68,7 @@ export interface EndpointSpec {
 export type EndpointHandler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
 
 /** kit 产出的路由上挂的声明信息（供注册点兜底断言与 route-parity 测试读取）。 */
-export const ROUTE_SPEC: unique symbol = Symbol('dsh-config-manager.routeSpec')
+export const ROUTE_SPEC: unique symbol = Symbol('dsh-sync-lite.routeSpec')
 
 /* ------------------------------------------------------------------ 错误 */
 
@@ -131,6 +131,23 @@ export function writeRouteError(res: ServerResponse, error: unknown): void {
 /** 写一条诊断日志所需的最小宿主形状（只取 host.log，避免 kit 依赖整个 RoutesEnv）。 */
 export interface MutationLogSink {
   log: { warn(message: string): void }
+}
+
+/** 锁分类 → 机器码。`Record<LockBlockReason, …>` 是编译期守卫：env-lock.ts 新增 reason 而这里漏改，类型检查当场失败。 */
+const LOCK_CODE_BY_REASON: Readonly<Record<LockBlockReason, string>> = {
+  locked: 'mutation-locked',
+  blocked: 'mutation-safe-mode',
+  stale: 'mutation-lock-stale',
+  'stale-degraded': 'mutation-lock-stale',
+  unavailable: 'mutation-lock-unavailable',
+}
+
+/** 锁分类 → 机器码（423 出口接线用）。未知分类退回 `mutation-lock-unavailable`：宁可说「锁暂时不可用」，也不谎称「被另一个任务占着」。 */
+export function lockCodeOf(reason: unknown): string {
+  if (typeof reason === 'string' && Object.hasOwn(LOCK_CODE_BY_REASON, reason)) {
+    return LOCK_CODE_BY_REASON[reason as LockBlockReason]
+  }
+  return 'mutation-lock-unavailable'
 }
 
 /**

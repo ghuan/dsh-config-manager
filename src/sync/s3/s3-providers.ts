@@ -24,7 +24,7 @@ import {
 import type { CloudConfigIssueCode, S3CompatProvider } from '../sync-config.ts';
 
 /** 对象键默认前缀（所有通道共用；与 WebDAV 通道的集合名保持一致，便于跨通道迁移）。 */
-export const S3_DEFAULT_PREFIX = 'dsh-config-manager';
+export const S3_DEFAULT_PREFIX = 'dsh-sync-lite';
 
 /** S3 通道内的固定对象名。 */
 export const S3_INDEX_FILE = 'index.json';

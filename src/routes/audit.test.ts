@@ -1,5 +1,5 @@
 /**
- * `/api/dsh-config-manager/coverage-audit` 的行为护栏（S5）。
+ * `/api/dsh-sync-lite/coverage-audit` 的行为护栏（S5）。
  *
  * 为什么这些断言值得写：这条路由的失败模式全是**静默**的 ——
  *  - 把 `home` 绝对路径原样回给浏览器（泄漏本机用户名目录，§3q.2 明令折成 `<dsh-home>`）；
@@ -175,7 +175,7 @@ test('声明：单 path + GET/POST 两个方法（D7），且经 kit 声明', ()
   const spec = routeSpecOf(route);
   assert.ok(spec !== undefined, '路由必须由 kit 的 endpoint() 声明');
   assert.equal(spec.path, COVERAGE_AUDIT_PATH);
-  assert.equal(spec.path, '/api/dsh-config-manager/coverage-audit');
+  assert.equal(spec.path, '/api/dsh-sync-lite/coverage-audit');
   assert.equal(spec.kind, 'exact');
   assert.deepEqual([...spec.methods].sort(), ['GET', 'POST'], '一个 path 两个方法（不新增第二条路由）');
 });

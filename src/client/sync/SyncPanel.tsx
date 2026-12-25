@@ -2,12 +2,16 @@
  * 同步页（UI v2 §8）。
  *
  * 状态机与异步编排集中在 `use-sync-panel-controller.ts`，弹窗宿主在 `SyncDialogsHost.tsx`，
- * 本组件只负责页面骨架装配（概览带 + 已配置通道卡 + 添加通道 + 弹窗宿主）。
+ * 本组件只负责页面骨架装配（状态横幅 + 已配置通道卡 + 添加通道 + 弹窗宿主）。
+ *
+ * dsh-sync-lite 瘦身版：Sync v2 数据面（同步概览 / 差异预览弹窗 / 对象恢复 / 冲突裁决 /
+ * 撤销 / 数据位置卡）已随宿主 v2 引擎移除；本页只剩 v1 推送 / 拉取（差异确认向导）/
+ * 连通性自检与通道设置。
  */
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { TranslateNS } from '../client-types.ts'
 import { ErrorBanner } from '../common/feedback/ErrorBanner.tsx'
-import { Banner, Card } from '../common/primitives/ui.tsx'
+import { Banner } from '../common/primitives/ui.tsx'
 import { redact } from '../../security/redaction.ts'
 import type { SyncApi } from './sync-api.ts'
 import { syncStatusNotices, workdirWaitActive } from './sync-api.ts'
@@ -16,14 +20,7 @@ import { buildSyncChannelBody } from '../../ui/sync-settings-view.ts'
 import { SyncChannelCard } from './SyncChannelCard.tsx'
 import { SyncChannelSection } from './SyncChannelSection.tsx'
 import { AddChannelCard } from './AddChannelCard.tsx'
-import { SyncPageTop } from './SyncPageTop.tsx'
-import { SyncNamespaceCard } from './namespace/SyncNamespaceCard.tsx'
-import { namespaceCardEnabled } from '../../ui/sync-namespace/model.ts'
-import { SyncConflictResolveCard } from './v2/SyncConflictResolveCard.tsx'
-import { SyncRecentUndoCard } from './v2/SyncRecentUndoCard.tsx'
-import { SyncSubviews, type SyncSubview } from './v2/SyncSubviews.tsx'
 import { SyncDialogsHost } from './SyncDialogsHost.tsx'
-import { PluginKeptSection } from './SyncRestoreViews.tsx'
 import { formOfSyncUiState, useSyncPanelController, type PushPreviewSlice } from './use-sync-panel-controller.ts'
 import css from '../config-manager.module.css'
 
@@ -37,16 +34,14 @@ export interface SyncPanelProps {
 
 export function SyncPanel({ api, t, cmT }: SyncPanelProps) {
   const ctrl = useSyncPanelController(api, t, cmT)
-  const [subview, setSubview] = useState<'main' | SyncSubview>('main')
   const {
     state, uiT, sectionName, channelStateOf, patchChannelOf,
     setClearTarget, syncPhase, githubBusy,
-    loadStatus, loadSnapshots, loadRestoreVersions, openChannelDialogFor, openSyncSettingsFor,
-    runPushPreview, runSync, runSyncSmart, retryUnlanded, switchChannel,
-    remoteReadyOf, setDiffOpen, setRestoreOpen,
+    loadStatus, loadSnapshots, openChannelDialogFor, openSyncSettingsFor,
+    runPushPreview, runSync, runSyncSmart, switchChannel,
+    remoteReadyOf,
     isChannelExpanded, toggleChannelExpanded, channelContentId,
-    pageTop, liveProgress, channelSkeleton, baselineStaleOf, saveTick, namespaceTick,
-    v2PluginKept, dismissV2PluginKept,
+    channelSkeleton,
   } = ctrl
 
   const renderChannelCard = (channel: SyncChannel): ReactNode => {
@@ -67,14 +62,8 @@ export function SyncPanel({ api, t, cmT }: SyncPanelProps) {
         loadError={state.loadError}
         busy={state.busy}
         workdirBusy={workdirWaiting}
-        syncPhase={channel === state.channel && syncPhase !== null ? (liveProgress.phase ?? syncPhase) : null}
+        syncPhase={channel === state.channel ? syncPhase : null}
         githubBusy={githubBusy}
-        progress={liveProgress.progress}
-        onCancelSync={liveProgress.taskId === null ? undefined : liveProgress.cancel}
-        cancelPending={liveProgress.cancelling}
-        pendingCount={pageTop.pendingOf(channel)}
-        showUnlanded={channel === state.channel}
-        baselineStale={baselineStaleOf(channel)}
         expanded={isChannelExpanded(channel)}
         contentId={channelContentId(channel)}
         probeBody={buildSyncChannelBody({ ...formOfSyncUiState(state), channel })}
@@ -82,10 +71,7 @@ export function SyncPanel({ api, t, cmT }: SyncPanelProps) {
           onOpenConfig: () => { openChannelDialogFor(channel) },
           onClear: () => { setClearTarget(channel) },
           onRunSyncSmart: () => { void runSyncSmart(channel) },
-          onRetryUnlanded: () => { void retryUnlanded(channel) },
           onOpenSettings: (tab?: 'content' | 'settings') => { openSyncSettingsFor(channel, tab) },
-          onOpenDiff: () => { switchChannel(channel); setDiffOpen(true) },
-          onOpenRestore: () => { switchChannel(channel); setRestoreOpen(true); void loadRestoreVersions(channel) },
           onSwitchChannel: () => { switchChannel(channel) },
           onPushPreview: () => { void runPushPreview(channel) },
           onRunSnapshot: (id) => { void runSync(id) },
@@ -115,23 +101,8 @@ export function SyncPanel({ api, t, cmT }: SyncPanelProps) {
   /** 同档案 / 跨档案都算「现在写会失败」：按钮进入等待态（横幅只在跨档案时出现）。 */
   const workdirWaiting = workdirWaitActive(state.statusInfo, { workdirBusy: state.workdirBusy })
 
-  if (subview !== 'main') {
-    return <SyncSubviews api={api} t={t} cmT={cmT} subview={subview} refreshKey={state.statusInfo?.lastSyncAt ?? ''} onBack={() => { setSubview('main') }} onAfterChange={() => { void loadStatus(); pageTop.reload() }} />
-  }
-
   return (
     <div className={css.viewBody}>
-      <SyncPageTop
-        t={t}
-        headline={pageTop.headline}
-        overview={pageTop.overview}
-        alerts={pageTop.alerts}
-        onResolveConflict={() => { void runSync() }}
-        onRefresh={() => { void loadStatus(); pageTop.reload() }}
-        refreshing={state.loading || pageTop.refreshing}
-        configured={state.statusInfo?.configured === true}
-      />
-
       {/* 忙是**状态**不是失败：warn 级 + 一句「会自己恢复」，不给重试按钮、不设失败态 */}
       {busyNotice !== undefined && (
         <Banner kind="warn">
@@ -155,8 +126,6 @@ export function SyncPanel({ api, t, cmT }: SyncPanelProps) {
         />
       )}
 
-      <SyncNamespaceCard api={api} t={t} enabled={namespaceCardEnabled(state.statusInfo)} reloadKey={String(saveTick)} refreshSignal={state.loading || pageTop.refreshing} refreshNonce={namespaceTick} onAfterMigrate={() => { void loadStatus(); pageTop.reload() }} />
-
       <SyncChannelSection skeleton={channelSkeleton} label={t('common.loading')}>
         {renderChannelCard('git')}
         {renderChannelCard('webdav')}
@@ -164,38 +133,6 @@ export function SyncPanel({ api, t, cmT }: SyncPanelProps) {
         {renderChannelCard('gist')}
         <AddChannelCard t={t} channels={SYNC_CHANNEL_ORDER.filter((c) => !remoteReadyOf(c))} onPick={openChannelDialogFor} />
       </SyncChannelSection>
-
-      {/* issue 176：Sync v2 同步/推送结果里的「保留的插件（N）+ 原因」（空清单整节不渲染） */}
-      {v2PluginKept !== null && (
-        <Card>
-          <PluginKeptSection
-            view={v2PluginKept}
-            copyT={cmT}
-            onDismiss={dismissV2PluginKept}
-            dismissLabel={t('common.close')}
-          />
-        </Card>
-      )}
-
-      <SyncConflictResolveCard
-        api={api}
-        t={t}
-        cmT={cmT}
-        refreshKey={`${state.statusInfo?.lastSyncAt ?? ''}|${syncPhase ?? ''}`}
-        busy={state.busy !== null || workdirWaiting}
-        onAfterResolve={() => { void loadStatus(); pageTop.reload() }}
-        onOpenWorkbench={() => { setSubview('conflicts') }}
-      />
-
-      <SyncRecentUndoCard
-        api={api}
-        t={t}
-        cmT={cmT}
-        refreshKey={state.statusInfo?.lastSyncAt ?? ''}
-        busy={state.busy !== null || workdirWaiting}
-        onAfterUndo={() => { void loadStatus(); pageTop.reload() }}
-        onOpenAll={() => { setSubview('undo-all') }}
-      />
 
       <SyncDialogsHost api={api} t={t} cmT={cmT} ctrl={ctrl} />
     </div>

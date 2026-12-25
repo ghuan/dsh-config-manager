@@ -159,11 +159,11 @@ test('T5：体积格式化（B/KiB/MiB/GiB）与非法值', () => {
 test('T5：离线出路恒为三条（应用内修复只覆盖重放重复行，其余仍只有离线一条路）', () => {
   const commands = sessionRepairCommands();
   assert.deepEqual(commands.map((c) => c.command), [
-    'dsh-config-manager sessions doctor --json',
-    'dsh-config-manager sessions repair',
-    'dsh-config-manager sessions repair --fix',
+    'dsh-sync-lite sessions doctor --json',
+    'dsh-sync-lite sessions repair',
+    'dsh-sync-lite sessions repair --fix',
   ]);
-  for (const c of commands) assert.match(c.command, /^dsh-config-manager sessions /, '不得给出猜出来的其它工具/命令');
+  for (const c of commands) assert.match(c.command, /^dsh-sync-lite sessions /, '不得给出猜出来的其它工具/命令');
 });
 
 test('T9：行 → repairable 覆盖应用内可修的四类（零损失两类 + 有损截断两类）', () => {

@@ -777,7 +777,7 @@ export abstract class FileCollectionAdapter implements ConfigAdapter<FilesSectio
       // 计划项是逐文件的，但选择器要按「一个技能 bundle / 一次会话」勾选，两端因此对齐。
       const unitId = `${this.id}:${this.unitIdOf(file.relativePath)}`;
       // F23 修复：不可信 import 不得写内部 control-plane namespace。
-      // 检查 baseDir+ref 解析后的 homeDir 相对路径（self 适配器 baseDir='dsh-config-manager' 是主投毒向量）。
+      // 检查 baseDir+ref 解析后的 homeDir 相对路径（self 适配器 baseDir='dsh-sync-lite' 是主投毒向量）。
       const resolvedRel = normalizePath(path.join(this.baseDir, file.relativePath));
       if (isReservedInternalRel(resolvedRel)) {
         items.push({

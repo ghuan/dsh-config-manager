@@ -39,8 +39,8 @@ import {
   buildBackupAreaTree,
   combineTreeCheckStates,
   type BackupAreaTreeLeaf,
-  type ExportGroup,
-} from '../../ui/backup-schedule.ts'
+} from './plugin-area-tree.ts'
+import type { ExportGroup } from '../../ui/types.ts'
 import { formatBytes } from '../../ui/report.ts'
 import { redact } from '../../security/redaction.ts'
 import { Modal } from '../common/primitives/Modal.tsx'
@@ -65,7 +65,6 @@ import type { UiT } from '../../ui/i18n.ts'
 import {
   DEFAULT_SYNC_SESSIONS_LIMIT,
   GIST_LARGE_SECTION_HINT_KEY,
-  autosyncEffectiveOptions,
   isManualOnlySyncSection,
   isSectionUnsupportedOnChannel,
   manualSyncOnlySectionIds,
@@ -73,9 +72,6 @@ import {
 } from './sync-view.ts'
 import type { ChannelSyncState, SyncChannel, SyncSectionOption } from './sync-view.ts'
 import { SyncSecuritySection } from './SyncSecuritySection.tsx'
-import { AutosyncCard } from './AutosyncCard.tsx'
-import { AutoApplyPickerDialog } from './AutoApplyPickerDialog.tsx'
-import type { AutosyncAutoApplyTier, AutosyncConflictPolicy, AutosyncInterval } from './sync-api.ts'
 import css from '../config-manager.module.css'
 
 /** 弹窗内的两个页签：同步内容 / 设置（一条通道的策略全在这一页；2026-11-14 由「自动同步与密码」改名）。 */
@@ -102,7 +98,7 @@ const UNIT_NAME_MAX = 44
  * 勾选与开关**即时生效并持久化**（与导出选择器一致的弹窗语义），因此底部只有「完成」——
  * 没有「取消」（取消会让用户以为改动被丢弃）。
  */
-export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sectionName, catalog, catalogLoading = false, catalogError = null, sections, sessionsLimit, sessionsInclude, pluginDataInclude, pluginAssetsInclude, deletePlugins, installPlugins, sessionNode, sessionPending, sessionFailed, busy, settings, pendingMerge, loadPluginDataPreview, onToggleSection, onSessionsLimit, onSessionsInclude, onPluginDataSelection, onTogglePluginSwitch, onToggleAutosync, onUpdateAutosyncInterval, onUpdateAutosyncOptions, onToggleEncrypt, onToggleIncludeSecrets, onPatchSettings, onPersistEncryptPassword, onPersistDecryptPassword, onClearSavedPassword, onClose }: {
+export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sectionName, catalog, catalogLoading = false, catalogError = null, sections, sessionsLimit, sessionsInclude, pluginDataInclude, pluginAssetsInclude, deletePlugins, installPlugins, sessionNode, sessionPending, sessionFailed, settings, loadPluginDataPreview, onToggleSection, onSessionsLimit, onSessionsInclude, onPluginDataSelection, onTogglePluginSwitch, onToggleEncrypt, onToggleIncludeSecrets, onPatchSettings, onPersistEncryptPassword, onPersistDecryptPassword, onClearSavedPassword, onClose }: {
   t: TranslateNS<'config-manager-sync'>
   /** ui 命名空间的翻译器（UiT）：分区描述与分组说明的**字典键**由它解析（英文界面零中文） */
   uiT: UiT
@@ -135,12 +131,8 @@ export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sec
   sessionNode: SelectionSection | undefined
   sessionPending: boolean
   sessionFailed: boolean
-  /** 通道忙碌（同步/推送在途）：自动同步的开关与下拉此时不可改，与页面上的口径一致 */
-  busy: boolean
   /** 加密与两个方向的密码（全部属于**这一条通道**；弹窗只读字段 + 回调） */
-  settings: Pick<ChannelSyncState, 'encrypt' | 'includeSecrets' | 'encryptPassword' | 'encryptPasswordConfirm' | 'encryptPasswordSaved' | 'decryptPassword' | 'decryptPasswordSaved' | 'autosync' | 'autosyncEnabled' | 'autosyncInterval'>
-  /** P2：宿主 sync-state.pendingMerge（有分区等人裁决）；透传给 AutosyncCard 显示状态 */
-  pendingMerge?: { sections: string[]; since: string }
+  settings: Pick<ChannelSyncState, 'encrypt' | 'includeSecrets' | 'encryptPassword' | 'encryptPasswordConfirm' | 'encryptPasswordSaved' | 'decryptPassword' | 'decryptPasswordSaved'>
   /** 拉取 plugins + pluginData 预览，用于构造插件 → 目录树 */
   loadPluginDataPreview?: () => Promise<ExportPreviewResponse>
   onToggleSection: (id: SectionId, checked: boolean) => void
@@ -154,11 +146,6 @@ export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sec
     nextAssetsInclude?: string[] | undefined,
   ) => void
   onTogglePluginSwitch: (key: 'deletePlugins' | 'installPlugins', next: boolean) => void
-  /** 自动同步（2026-11-14 从通道卡搬进本弹窗；文案与倒计时仍由 AutosyncCard 派生） */
-  onToggleAutosync: (enabled: boolean) => void
-  onUpdateAutosyncInterval: (interval: AutosyncInterval) => void
-  /** 返回 `true` = 已写盘（picker 只在成功后退回上一层，失败留在本层内联报错） */
-  onUpdateAutosyncOptions: (patch: { realtime?: boolean; autoApplyTier?: AutosyncAutoApplyTier; conflictPolicy?: AutosyncConflictPolicy; autoApplySections?: SectionId[]; rollbackOnError?: boolean }) => Promise<boolean>
   onToggleEncrypt: (next: boolean) => void
   onToggleIncludeSecrets: (next: boolean) => void
   onPatchSettings: (patch: SyncChannelSettingsPatch) => void
@@ -169,10 +156,8 @@ export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sec
 }) {
   /** 当前弹窗模式：'content' = 同步内容弹窗；'settings' = 同步设置弹窗（彼此独立，不再同窗切页签）。 */
   const tab: SyncSettingsTab = initialTab ?? 'content'
-  /** 内容页/设置页的子视图：分区目录 / 会话逐项勾选 / 自动应用分区（同一 Modal，不嵌套第二个遮罩） */
-  const [view, setView] = useState<'sections' | 'sessions' | 'autoApply'>('sections')
-  /** 自动应用分区写盘在途（picker 上报）：外壳 Modal 据此 busy，Esc / 遮罩不再关闭 */
-  const [autoApplyPending, setAutoApplyPending] = useState(false)
+  /** 内容页/设置页的子视图：分区目录 / 会话逐项勾选（同一 Modal，不嵌套第二个遮罩） */
+  const [view, setView] = useState<'sections' | 'sessions'>('sections')
   const [contentQuery, setContentQuery] = useState('')
   const [sessionsExpanded, setSessionsExpanded] = useState(() => sections.includes('sessions'))
   const [pluginRootExpanded, setPluginRootExpanded] = useState(
@@ -273,7 +258,6 @@ export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sec
   useEffect(() => {
     if (!open) {
       setView('sections')
-      setAutoApplyPending(false)
       setContentQuery('')
       pendingSelectAllRef.current = { pluginData: false, pluginAssets: false }
       return
@@ -302,12 +286,6 @@ export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sec
   /** 「恢复时安装/升级插件」（issue 152）：同一行式布局，同样需要 useId 让标签可点 */
   const installPluginsId = useId()
 
-  // 自动应用分区（2026-11-28）：白名单取代了原来的「按风险等级两档」下拉。
-  // `autoApplySections === undefined` = 还没设置过（宿主仍按 autoApplyTier 分流）；界面按「若现在
-  // 保存当前候选面会生效的集合」显示摘要 —— 绝不把 undefined 当 `[]`
-  // （前者=宿主按风险等级自动，后者=一个都不自动，两种语义不能合并）。
-  const autoApplyView = autosyncEffectiveOptions(settings.autosync)
-
   /**
    * 回上一层（sections 之外的两级视图：Esc / 遮罩 / X / 「取消」一律回上一层，不直接关整个弹窗）。
    *
@@ -317,31 +295,6 @@ export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sec
    * （同一个组件类型才会被 React 复用），内容组件只许产出 `Modal.Body` / `Modal.Footer`。
    */
   const back = (): void => { setView('sections') }
-
-  if (view === 'autoApply') {
-    return (
-      <Modal open={open} onClose={back} title={t('autosync.autoApplyPickerTitle')} size="lg" busy={autoApplyPending}>
-        <Modal.Header title={t('autosync.autoApplyPickerTitle')} closeLabel={t('common.close')} onClose={back} />
-        <AutoApplyPickerDialog
-          t={t}
-          sectionName={sectionName}
-          catalog={catalog}
-          selectedSyncSections={sections}
-          open={open}
-          autoApplySections={autoApplyView.autoApplySections}
-          autoApplyTier={autoApplyView.autoApplyTier}
-          onPendingChange={setAutoApplyPending}
-          onSave={async (next) => {
-            const ok = await onUpdateAutosyncOptions({ autoApplySections: next })
-            // 只有真的写盘成功才退回上一层：失败留在 picker 里内联报错（不静默吞掉）
-            if (ok) back()
-            return ok
-          }}
-          onCancel={back}
-        />
-      </Modal>
-    )
-  }
 
   if (view === 'sessions') {
     return (
@@ -726,26 +679,9 @@ export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sec
       />
       <Modal.Body scroll>
         {tab === 'settings' ? (
-          /* 这条通道的全部策略一页装完（D-39）：自动同步（段头带总开关）→ 加密与密钥导出
-             （段头带加密开关）→ 解密密码（段头带「已保存」）→ 插件（跟随远端删除）。
-             三段各自成 .settingsGroup，段间距由 .settingsPage 给，段内是行式设置行。 */
+          /* 这条通道的策略一页装完（D-39）：加密与密钥导出（段头带加密开关）→
+             解密密码（段头带「已保存」）。段间距由 .settingsPage 给，段内是行式设置行。 */
           <div className={css.settingsPage}>
-            <AutosyncCard
-              t={t}
-              uiT={uiT}
-              settings={settings}
-              busy={busy}
-              {...(pendingMerge === undefined ? {} : { pendingMerge })}
-              autoApplyOptions={catalog}
-              selectedSyncSections={sections}
-              onOpenAutoApply={() => { setView('autoApply') }}
-              onToggleAutosync={onToggleAutosync}
-              onUpdateInterval={onUpdateAutosyncInterval}
-              onUpdateOptions={onUpdateAutosyncOptions}
-            />
-            {settings.autosyncEnabled && manualOnlySections.length > 0 && (
-              <Banner kind="warn">{t('mode.manualOnlyAutosyncWarn', { sections: manualOnlyNames })}</Banner>
-            )}
             <SyncSecuritySection
               t={t}
               settings={settings}

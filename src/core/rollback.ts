@@ -60,7 +60,7 @@ export function createdDirNotes(): readonly string[] {
  *  2) `listRecursive(dir)` 必须为空 —— 宿主门面的 `remove()` 是**递归删除且缺失即成功**，
  *     不先证明为空就等于 `rm -rf` 一个目录，可能连带删掉兄弟文件；
  *  3) 不越 home（`..` / 绝对路径在登记时已被归一折叠，这里再判一次空段）；
- *  4) 不进保留前缀（`profiles/`、`dsh-config-manager/` 等）——那些目录的归属不在别处。
+ *  4) 不进保留前缀（`profiles/`、`dsh-sync-lite/` 等）——那些目录的归属不在别处。
  */
 async function pruneCreatedDirs(
   fsFacade: HostContext['fs'],
@@ -95,7 +95,7 @@ async function pruneCreatedDirs(
 /** 剪目录的禁区（与 `isReservedInternalRel` 同源：这些目录即使空掉也不归本次写入所有） */
 const FORBIDDEN_PRUNE_PREFIXES: readonly string[] = [
   'profiles/',
-  'dsh-config-manager/',
+  'dsh-sync-lite/',
   'sessions/',
   'skills/',
   'storages/',

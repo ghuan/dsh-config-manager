@@ -1,7 +1,7 @@
 /**
  * self 分区 adapter 测试（插件自身配置备份）：
  * 白名单收集（存在才收、白名单外不收、不递归）、Create/Skip/Conflict 分析、
- * applyItem 写回 $DSH_HOME/dsh-config-manager/<rel>、默认包含 + portable 语义、
+ * applyItem 写回 $DSH_HOME/dsh-sync-lite/<rel>、默认包含 + portable 语义、
  * createAdapters 的 selfDir 挂载行为（缺省挂载 / '' 不挂）。
  *
  * SEC-01（P0）：sync/sync-config.json 与 sync/sync-autosync.json 都含「同步目标地址」，
@@ -19,17 +19,17 @@ import { makeContext, makeImportContext } from './test-helpers.ts';
 
 test('self: 白名单收集（存在才收，子目录路径保留，白名单外不收集）', async () => {
   const src = makeContext('win32', 'C:\\Users\\alice');
-  await src.fs.writeFile('dsh-config-manager/sync/sync-selection.json', Buffer.from('{"schemaVersion":1,"mode":"default"}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1,"lastSyncChannel":"webdav"}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/market/market-config.json', Buffer.from('{"schemaVersion":1,"sources":[]}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/sync-selection.json', Buffer.from('{"schemaVersion":1,"mode":"default"}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1,"lastSyncChannel":"webdav"}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/market/market-config.json', Buffer.from('{"schemaVersion":1,"sources":[]}', 'utf8'));
   // SEC-01：含同步目标地址的两个文件不再进载荷（否则备份包可借它改本机同步目标）
-  await src.fs.writeFile('dsh-config-manager/sync/sync-config.json', Buffer.from('{"transport":"git","git":{"repoUrl":"https://x"}}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/sync/sync-autosync.json', Buffer.from('{"schemaVersion":2}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/sync-config.json', Buffer.from('{"transport":"git","git":{"repoUrl":"https://x"}}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/sync-autosync.json', Buffer.from('{"schemaVersion":2}', 'utf8'));
   // 白名单外：历史/缓存/快照/临时产物不得收集
-  await src.fs.writeFile('dsh-config-manager/sync/sync-history.json', Buffer.from('{"schemaVersion":1}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/market/cache/index.json', Buffer.from('{}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/snapshots/x/snapshot.json', Buffer.from('{}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/tmp/tmp.zip', Buffer.from('PK', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/sync-history.json', Buffer.from('{"schemaVersion":1}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/market/cache/index.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/snapshots/x/snapshot.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/tmp/tmp.zip', Buffer.from('PK', 'utf8'));
 
   const adapter = new SelfAdapter();
   const out = await adapter.export(src, { includeSecrets: false });
@@ -62,9 +62,9 @@ test('self: 全部缺失 → 空分区 + dirEmpty 警告', async () => {
   assert.ok(out.warnings.length > 0, '缺失时给出提示');
 });
 
-test('self: 导入往返（Create → 写回 $DSH_HOME/dsh-config-manager/<rel>；幂等 Skip；不同 Conflict）', async () => {
+test('self: 导入往返（Create → 写回 $DSH_HOME/dsh-sync-lite/<rel>；幂等 Skip；不同 Conflict）', async () => {
   const src = makeContext('win32', 'C:\\Users\\alice');
-  await src.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1}', 'utf8'));
   const adapter = new SelfAdapter();
   const out = await adapter.export(src, { includeSecrets: false });
 
@@ -76,9 +76,9 @@ test('self: 导入往返（Create → 写回 $DSH_HOME/dsh-config-manager/<rel>�
   const r = await adapter.applyItem(items[0]!, makeImportContext(dst, sections));
   assert.equal(r.ok, true);
   assert.equal(
-    Buffer.from(await dst.fs.readFile('dsh-config-manager/sync/ui-prefs.json')).toString(),
+    Buffer.from(await dst.fs.readFile('dsh-sync-lite/sync/ui-prefs.json')).toString(),
     '{"schemaVersion":1}',
-    '导入写回 $DSH_HOME/dsh-config-manager/<rel>（基准目录 + 相对路径）',
+    '导入写回 $DSH_HOME/dsh-sync-lite/<rel>（基准目录 + 相对路径）',
   );
 
   // 幂等：一致 → Skip
@@ -86,7 +86,7 @@ test('self: 导入往返（Create → 写回 $DSH_HOME/dsh-config-manager/<rel>�
   assert.equal(items[0]?.kind, 'Skip');
 
   // 内容不同 → Conflict
-  await dst.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1,"lastSyncChannel":"s3"}', 'utf8'));
+  await dst.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1,"lastSyncChannel":"s3"}', 'utf8'));
   items = await adapter.analyzeImport(out.data, makeImportContext(dst, sections));
   assert.equal(items[0]?.kind, 'Conflict');
 });
@@ -106,7 +106,7 @@ test('SEC-01：包内含 sync-config.json / sync-autosync.json → 报告级 war
   };
   const dst = makeContext('linux', '/home/bob');
   const localConfig = '{"schemaVersion":3,"transport":"git","git":{"repoUrl":"https://github.com/u/r.git"},"webdav":{}}';
-  await dst.fs.writeFile('dsh-config-manager/sync/sync-config.json', Buffer.from(localConfig, 'utf8'));
+  await dst.fs.writeFile('dsh-sync-lite/sync/sync-config.json', Buffer.from(localConfig, 'utf8'));
   const ctx = makeImportContext(dst, new Map([['self', section]]));
 
   const items = await adapter.analyzeImport(section, ctx);
@@ -125,11 +125,11 @@ test('SEC-01：包内含 sync-config.json / sync-autosync.json → 报告级 war
     assert.equal(r.ok, false, '被挡下的项不得报告成功写入');
   }
   assert.equal(
-    Buffer.from(await dst.fs.readFile('dsh-config-manager/sync/sync-config.json')).toString(),
+    Buffer.from(await dst.fs.readFile('dsh-sync-lite/sync/sync-config.json')).toString(),
     localConfig,
     '本机既有的同步目标不得被包内地址覆盖',
   );
-  assert.equal(await dst.fs.exists('dsh-config-manager/sync/sync-autosync.json'), false, '不得凭空创建同步调度配置');
+  assert.equal(await dst.fs.exists('dsh-sync-lite/sync/sync-autosync.json'), false, '不得凭空创建同步调度配置');
 });
 
 test('SEC-01：分档案作用域 sync-profiles/<p>/ 的同步目标同样拦截（按模式，不按清单）', async () => {
@@ -167,10 +167,10 @@ test('SEC-01：分档案作用域 sync-profiles/<p>/ 的同步目标同样拦截
   assert.equal(items.length, 1);
   assert.equal(items[0]?.kind, 'Warning');
   assert.ok(String(items[0]?.detail ?? '').startsWith(SELF_IMPORT_BLOCKED_CODE));
-  assert.equal(await dst.fs.exists('dsh-config-manager/' + relativePath), false, '包内地址不得落地');
+  assert.equal(await dst.fs.exists('dsh-sync-lite/' + relativePath), false, '包内地址不得落地');
 });
 
-test('createAdapters: selfDir 缺省挂载 dsh-config-manager；空串不挂载', () => {
+test('createAdapters: selfDir 缺省挂载 dsh-sync-lite；空串不挂载', () => {
   const withSelf = createAdapters({ selfDir: undefined });
   assert.ok(withSelf.some((a) => a.id === 'self'), '缺省挂载 self adapter');
 
@@ -189,15 +189,15 @@ test('self: 预览只列白名单 —— 快照/同步工作副本等内部数�
   const src = makeContext('win32', 'C:\\Users\\alice');
   const uiPrefs = Buffer.from('{"schemaVersion":1}', 'utf8');
   const marketConfig = Buffer.from('{"schemaVersion":1,"sources":[]}', 'utf8');
-  await src.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', uiPrefs);
-  await src.fs.writeFile('dsh-config-manager/market/market-config.json', marketConfig);
+  await src.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', uiPrefs);
+  await src.fs.writeFile('dsh-sync-lite/market/market-config.json', marketConfig);
   // 插件自身的数据：此前基类的目录递归把它们全当成该分区的「可勾选单元」
-  await src.fs.writeFile('dsh-config-manager/snapshots/eec/snapshot.json', Buffer.from('x'.repeat(4096), 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/config-snapshots/2026/config-snapshot.json', Buffer.from('x'.repeat(4096), 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/sync/work/snapshots/s1/self/sync/sync-config.json', Buffer.from('{}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/transactions/completed/t.json', Buffer.from('{}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/exports/dsh-config-2026.zip', Buffer.from('PK', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/profiles/work/profile.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/snapshots/eec/snapshot.json', Buffer.from('x'.repeat(4096), 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/config-snapshots/2026/config-snapshot.json', Buffer.from('x'.repeat(4096), 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/work/snapshots/s1/self/sync/sync-config.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/transactions/completed/t.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/exports/dsh-config-2026.zip', Buffer.from('PK', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/profiles/work/profile.json', Buffer.from('{}', 'utf8'));
 
   const adapter = new SelfAdapter();
   const exported = await adapter.export(src, { includeSecrets: false });
@@ -222,12 +222,12 @@ test('self: 预览只列白名单 —— 快照/同步工作副本等内部数�
 test('self: 磁盘体检新统计的目录（rollback-points / 遗留 checkpoints）不进本分区载荷', async () => {
   const src = makeContext('win32', 'C:\\Users\\alice');
   const uiPrefs = Buffer.from('{"schemaVersion":1}', 'utf8');
-  await src.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', uiPrefs);
+  await src.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', uiPrefs);
   // 磁盘体检会统计这两块占用（回滚点库 + 旧检查点库）——但它们是**数据**，不是 self 分区的配置
-  await src.fs.writeFile('dsh-config-manager/rollback-points/index.json', Buffer.from('x'.repeat(4096), 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/rollback-points/objects/rb-1/session.v4.jsonl.zstd', Buffer.from('x'.repeat(4096), 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/checkpoints/cp-1/files/a.bin', Buffer.from('x'.repeat(4096), 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/checkpoints/index.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/rollback-points/index.json', Buffer.from('x'.repeat(4096), 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/rollback-points/objects/rb-1/session.v4.jsonl.zstd', Buffer.from('x'.repeat(4096), 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/checkpoints/cp-1/files/a.bin', Buffer.from('x'.repeat(4096), 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/checkpoints/index.json', Buffer.from('{}', 'utf8'));
 
   const adapter = new SelfAdapter();
   const exported = await adapter.export(src, { includeSecrets: false });
@@ -243,8 +243,8 @@ test('self: 磁盘体检新统计的目录（rollback-points / 遗留 checkpoint
 
 test('self: 宿主未实现 statSize（旧版门面）时，白名单判定仍只收配置、不误列内部数据', async () => {
   const src = makeContext('win32', 'C:\\Users\\alice');
-  await src.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', Buffer.from('{}', 'utf8'));
-  await src.fs.writeFile('dsh-config-manager/snapshots/x/snapshot.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', Buffer.from('{}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/snapshots/x/snapshot.json', Buffer.from('{}', 'utf8'));
   Object.defineProperty(src.fs, 'statSize', { value: undefined, configurable: true });
 
   const adapter = new SelfAdapter();
@@ -255,7 +255,7 @@ test('self: 宿主未实现 statSize（旧版门面）时，白名单判定仍�
 
 /* ---------------- issue #73：调度配置不得因运行态漂移而每轮重现 ---------------- */
 
-const BACKUP_SCHEDULE_REL = 'dsh-config-manager/sync/backup-schedule.json';
+const BACKUP_SCHEDULE_REL = 'dsh-sync-lite/sync/backup-schedule.json';
 
 /** backup-schedule.json 的配置本体（无运行态） */
 function backupScheduleBody(overrides: Record<string, unknown> = {}, runState: Record<string, unknown> = {}): Buffer {
@@ -316,11 +316,11 @@ test('self: backup-schedule.json 同口径 + 坏 JSON 回落整文件哈希', as
 test('self: 其余白名单文件的比对口径不外溢（仍是整文件哈希）', async () => {
   const adapter = new SelfAdapter();
   const src = makeContext('win32', 'C:\\Users\\alice');
-  await src.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1,"lastSyncChannel":"webdav"}', 'utf8'));
+  await src.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', Buffer.from('{"schemaVersion":1,"lastSyncChannel":"webdav"}', 'utf8'));
   const out = await adapter.export(src, { includeSecrets: false });
   const sections = new Map([['self', out.data]]);
   const dst = makeContext('linux', '/home/bob');
-  await dst.fs.writeFile('dsh-config-manager/sync/ui-prefs.json', Buffer.from('{ "lastSyncChannel": "webdav", "schemaVersion": 1 }', 'utf8'));
+  await dst.fs.writeFile('dsh-sync-lite/sync/ui-prefs.json', Buffer.from('{ "lastSyncChannel": "webdav", "schemaVersion": 1 }', 'utf8'));
   const items = await adapter.analyzeImport(out.data, makeImportContext(dst, sections));
   assert.equal(items[0]?.kind, 'Conflict', '键序不同但语义相同 —— 非调度配置仍按字节判');
 });
@@ -431,7 +431,7 @@ test('SEC-01 (W5)：包内含 sync-cloud-config.json（默认及分档案作用�
     ],
   };
   const dst = makeContext('win32', 'C:\\Users\\bob');
-  await dst.fs.writeFile('dsh-config-manager/sync/sync-cloud-config.json', Buffer.from('{"local":true}', 'utf8'));
+  await dst.fs.writeFile('dsh-sync-lite/sync/sync-cloud-config.json', Buffer.from('{"local":true}', 'utf8'));
   const items = await adapter.analyzeImport(imported, makeImportContext(dst, new Map([['self', imported]])));
 
   assert.equal(items.length, 2);
@@ -451,9 +451,9 @@ test('SEC-01 (W5)：包内含 sync-cloud-config.json（默认及分档案作用�
   assert.equal(res1.ok, false);
   assert.equal(res1.warning, true);
   assert.equal(
-    Buffer.from(await dst.fs.readFile('dsh-config-manager/sync/sync-cloud-config.json')).toString('utf8'),
+    Buffer.from(await dst.fs.readFile('dsh-sync-lite/sync/sync-cloud-config.json')).toString('utf8'),
     '{"local":true}',
     '本机 sync-cloud-config.json 字节必须原样保留',
   );
-  assert.equal(await dst.fs.exists('dsh-config-manager/sync-profiles/Work/sync-cloud-config.json'), false);
+  assert.equal(await dst.fs.exists('dsh-sync-lite/sync-profiles/Work/sync-cloud-config.json'), false);
 });

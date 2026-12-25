@@ -19,7 +19,7 @@ import { routeSpecOf } from './kit.ts'
 import { writeRequestBodyToFile } from './route-support.ts'
 import { BUNDLE_MAX_BYTES } from '../utils/zip.ts'
 
-const UPLOAD_PATH = '/api/dsh-config-manager/upload'
+const UPLOAD_PATH = '/api/dsh-sync-lite/upload'
 
 interface FakeResponse {
   res: ServerResponse

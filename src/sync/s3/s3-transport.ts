@@ -125,7 +125,7 @@ export interface S3TransportOptions {
   endpoint?: string;
   /** region（缺省取变体默认；oss/cos/kodo 必填） */
   region?: string;
-  /** 对象键前缀（缺省 dsh-config-manager） */
+  /** 对象键前缀（缺省 dsh-sync-lite） */
   prefix?: string;
   /** 寻址风格（缺省取变体默认：MinIO path-style，其余 virtual-host） */
   pathStyle?: boolean;

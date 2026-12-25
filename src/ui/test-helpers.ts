@@ -15,7 +15,7 @@ import type { ImportPort } from './types.ts';
 export function makeManifest(): Manifest {
   return {
     schemaVersion: 1,
-    exporter: { name: 'dsh-config-manager-test', version: '0.0.0' },
+    exporter: { name: 'dsh-sync-lite-test', version: '0.0.0' },
     source: { dshVersion: '0.1.0-rc.6', platform: 'win32', arch: 'x64' },
     exportedAt: '2026-08-14T12:00:00.000Z',
     sections: {

@@ -26,7 +26,7 @@ function stubFetch(body: string, init: { status?: number } = {}): { impl: typeof
 }
 
 test('wantsForcedUpdateCheck：只认精确的 force=1', () => {
-  assert.equal(wantsForcedUpdateCheck('/api/dsh-config-manager/update-check?force=1'), true);
+  assert.equal(wantsForcedUpdateCheck('/api/dsh-sync-lite/update-check?force=1'), true);
   assert.equal(wantsForcedUpdateCheck('/x?force=1&t=2'), true);
   assert.equal(wantsForcedUpdateCheck('/x?t=2&force=1'), true);
   assert.equal(wantsForcedUpdateCheck('/x?force=0'), false);
@@ -34,7 +34,7 @@ test('wantsForcedUpdateCheck：只认精确的 force=1', () => {
   assert.equal(wantsForcedUpdateCheck('/x?force='), false);
   assert.equal(wantsForcedUpdateCheck('/x?force'), false);
   assert.equal(wantsForcedUpdateCheck('/x?forced=1'), false);
-  assert.equal(wantsForcedUpdateCheck('/api/dsh-config-manager/update-check'), false);
+  assert.equal(wantsForcedUpdateCheck('/api/dsh-sync-lite/update-check'), false);
   assert.equal(wantsForcedUpdateCheck(undefined), false);
   assert.equal(wantsForcedUpdateCheck(''), false);
 });

@@ -15,12 +15,12 @@ import { applySessionMeta, applySessionMetaToPlanItems, applySessionParentLinks,
 const HOME = 'C:\\Users\\alice';
 const UUID_A = '19495390-402b-463d-a4cc-882287c1f04e';
 const UUID_B = '1ae717f9-0b3a-47d2-bf5c-3e347b893273';
-const PROJECT = '--D-Projects-personal-dsh-config-manager--';
+const PROJECT = '--D-Projects-personal-dsh-sync-lite--';
 const OTHER_PROJECT = '--D-Projects-personal-DeepSeekHarness--';
 
 test('projectKeyOf 与 DSH 实际目录名一致（分隔符折叠 / 转义 / 边界）', () => {
   // 前三条是在真机上核对过的对照（~/.dsh/sessions 下的真实目录名）
-  assert.equal(projectKeyOf('D:\\Projects\\personal\\dsh-config-manager'), PROJECT);
+  assert.equal(projectKeyOf('D:\\Projects\\personal\\dsh-sync-lite'), PROJECT);
   assert.equal(projectKeyOf('D:\\Projects\\personal\\DeepSeekHarness'), OTHER_PROJECT);
   assert.equal(projectKeyOf('D:\\Tools'), '--D-Tools--');
   assert.equal(projectKeyOf('/home/alice/projects'), '--home-alice-projects--');
@@ -44,7 +44,7 @@ async function seedStorages(home: string): Promise<ReturnType<typeof makeContext
     tables: {
       sessions: {
         [`session-${UUID_A}`]: {
-          identity: { createdAt: 1789245896989, cwd: 'D:\\Projects\\personal\\dsh-config-manager' },
+          identity: { createdAt: 1789245896989, cwd: 'D:\\Projects\\personal\\dsh-sync-lite' },
           rows: {
             title: { ver: 1, seq: 42608, val: '推送更新到 GitHub 并发布新版本' },
             sessionListMetadata: { ver: 1, seq: 42608, val: { blank: false, lastPromptAt: 1789245897999 } },
@@ -63,8 +63,8 @@ async function seedStorages(home: string): Promise<ReturnType<typeof makeContext
     tables: {
       workspaces: {
         ws1: {
-          path: 'D:\\Projects\\personal\\dsh-config-manager',
-          title: 'dsh-config-manager',
+          path: 'D:\\Projects\\personal\\dsh-sync-lite',
+          title: 'dsh-sync-lite',
           sessionIds: [`session-${UUID_A}`],
         },
         ws2: { path: 'D:\\Projects\\personal\\DeepSeekHarness', title: 'DeepSeekHarness', sessionIds: [UUID_B] },
@@ -82,11 +82,11 @@ test('readSessionMeta：读标题 / cwd / 活跃时间，并把工作区路径�
   assert.equal(meta.bySessionId.size, 2);
   const a = meta.bySessionId.get(UUID_A)!;
   assert.equal(a.title, '推送更新到 GitHub 并发布新版本', '两种键形态（带/不带 session- 前缀）都要能命中');
-  assert.equal(a.cwd, 'D:\\Projects\\personal\\dsh-config-manager');
+  assert.equal(a.cwd, 'D:\\Projects\\personal\\dsh-sync-lite');
   assert.equal(a.lastActivityAt, 1789245897999);
   assert.equal(meta.bySessionId.get(UUID_B)!.title, undefined, '缓存里没有标题就不编造');
   assert.equal(meta.bySessionId.get(UUID_B)!.blank, true);
-  assert.equal(meta.workspaceTitleByProjectKey.get(PROJECT), 'dsh-config-manager');
+  assert.equal(meta.workspaceTitleByProjectKey.get(PROJECT), 'dsh-sync-lite');
   assert.equal(meta.workspacePathByProjectKey.get(OTHER_PROJECT), 'D:\\Projects\\personal\\DeepSeekHarness');
 });
 
@@ -123,12 +123,12 @@ test('applySessionMeta：补界面标题 + 工作区分组 + 工作区路径，�
 
   const titled = byId.get(`sessions:${PROJECT}/${UUID_A}`)!;
   assert.equal(titled.label, '推送更新到 GitHub 并发布新版本', 'label = 用户界面上的会话标题');
-  assert.equal(titled.group, 'dsh-config-manager', 'group = 工作区标题');
-  assert.equal(titled.detail, 'D:\\Projects\\personal\\dsh-config-manager');
+  assert.equal(titled.group, 'dsh-sync-lite', 'group = 工作区标题');
+  assert.equal(titled.detail, 'D:\\Projects\\personal\\dsh-sync-lite');
 
   const unknown = byId.get(`sessions:${PROJECT}/ffffffff-0000-0000-0000-000000000000`)!;
   assert.equal(unknown.label, `${PROJECT}/ffffffff-0000-0000-0000-000000000000`, '没有标题 → 保留目录名，不编造');
-  assert.equal(unknown.group, 'dsh-config-manager', '但仍有工作区归属（按项目键反查）');
+  assert.equal(unknown.group, 'dsh-sync-lite', '但仍有工作区归属（按项目键反查）');
 
   const blankTitled = byId.get(`sessions:${OTHER_PROJECT}/${UUID_B}`)!;
   assert.equal(blankTitled.label, `${OTHER_PROJECT}/${UUID_B}`);
@@ -149,7 +149,7 @@ test('导入体验：applySessionMetaToPlanItems 给计划项补会话标题 + �
   ];
   const out = applySessionMetaToPlanItems(items, meta);
   assert.equal(out[0]!.label, '推送更新到 GitHub 并发布新版本', '导入页要用界面标题，而不是会话目录名');
-  assert.equal(out[0]!.group, 'dsh-config-manager');
+  assert.equal(out[0]!.group, 'dsh-sync-lite');
   assert.equal(out[0]!.kind, 'Create', '执行契约字段一个都不动');
   assert.equal(out[0]!.id, items[0]!.id);
   assert.equal(out[1]!.label, undefined, '缓存里没有标题 → 不编造（UI 回退目录名）');
@@ -165,7 +165,7 @@ test('applySessionMeta：组内按最近活跃倒序；未知工作区用项目�
   meta.bySessionId.set(UUID_A, { title: '新会话', lastActivityAt: 9000 });
   const units = [unit(`${PROJECT}/${old}`), unit(`${PROJECT}/${UUID_A}`), unit('--D-Elsewhere--/abcdef00-0000-0000-0000-000000000000')];
   const out = applySessionMeta(units, meta);
-  const inProject = out.filter((u) => u.group === 'dsh-config-manager').map((u) => u.label);
+  const inProject = out.filter((u) => u.group === 'dsh-sync-lite').map((u) => u.label);
   assert.deepEqual(inProject, ['新会话', '旧会话'], '组内最近活跃在前');
   const elsewhere = out.find((u) => u.id.includes('Elsewhere'))!;
   assert.equal(elsewhere.group, '--D-Elsewhere--', '工作区注册表里没有 → 用项目键兜底，不留「未归类」坟场');
@@ -180,7 +180,7 @@ test('applySessionMeta：session- 前缀目录名同样拿到标题与活跃时�
 
   assert.equal(out[0]!.id, `sessions:${PROJECT}/session-${UUID_A}`, '带前缀目录名按缓存里的活跃时间排在前面');
   assert.equal(out[0]!.label, '推送更新到 GitHub 并发布新版本', '带前缀目录名也要命中缓存（裸键归一化）');
-  assert.equal(out[0]!.group, 'dsh-config-manager');
+  assert.equal(out[0]!.group, 'dsh-sync-lite');
 });
 
 test('applySessionMeta：缓存没覆盖的会话用宿主现算的 mtime 兜底排序（缓存时间仍是第一口径）', async () => {

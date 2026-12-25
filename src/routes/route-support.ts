@@ -19,10 +19,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import * as yaml from 'js-yaml'
 
-import { RouteError, errorMessage, writeJsonError, writeRouteError } from './kit.ts'
+import { RouteError, writeRouteError } from './kit.ts'
 import { zhMsg } from '../core/messages.ts'
 import type { MsgFunc } from '../core/messages.ts'
-import { DshProfileError } from '../profiles/index.ts'
 import { GitHubApiError } from '../market/github-repos.ts'
 import { MANIFEST_FILE, parseManifest } from '../schema/manifest.ts'
 import { collectCredentialRefs } from '../security/credentials-yaml.ts'
@@ -38,14 +37,9 @@ import type { RestoreActionKind } from '../core/restore.ts'
 export type { RestoreActionKind, RestorePlan, RestoreReport } from '../core/restore.ts'
 export type { RestoreResumeHint } from '../core/restore-resume.ts'
 export type { RestoreJournalPort, RestoreWalHandle, RestoreWalSettleStatus } from '../core/restore-wal.ts'
-import type { SyncConfig, SyncTransportType } from '../sync/sync-config.ts'
+import type { SyncConfig } from '../sync/sync-config.ts'
 import { GIST_PROVIDER, cloudSecretRef, isS3CompatProvider, isWebDavConfig, normalizeGitBranch, normalizeGitSubdir, parseSyncChannel, validateCloudChannelInput, validateRepoUrl, validateWebDavUrl } from '../sync/sync-config.ts'
-import { DEFAULT_AUTOSYNC_AUTO_APPLY_TIER, DEFAULT_AUTOSYNC_CONFLICT_POLICY, DEFAULT_AUTOSYNC_REALTIME, DEFAULT_AUTOSYNC_REMOTE_CHECK_MS, lastRunFailureMessage, readAllAutosyncConfigs, readAutosyncConfig } from '../sync/autosync-config.ts'
-import type { AutosyncAutoApplyTier, AutosyncConflictPolicy, AutosyncInterval, AutosyncRunStatus } from '../sync/autosync-config.ts'
-import { SYNC_CHANNELS } from '../sync/sync-config.ts'
-import { readV2UnlandedLedger } from '../sync/v2/state/unlanded-store.ts'
 import { normalizeSessionsInclude } from '../sync/sync-selection.ts'
-import { loadSyncState } from '../sync/sync-state.ts'
 import { isSameOrChild } from '../utils/paths.ts'
 import { parseZip, BUNDLE_ZIP_LIMITS } from '../utils/zip.ts'
 
@@ -71,19 +65,6 @@ export {
 
 /* 路由基础设施（loopback 围栏 / writeJson / readJsonBody / queryParam / endpoint / 错误映射）
  * 已收敛到 src/routes/kit.ts —— 全仓只有那一份实现。 */
-/**
- * 档案路由的错误响应：engine 的 DshProfileError 带 code（UI 据此映射本地化文案，
- * 不显示裸英文码）；其它异常按 500 处理。
- */
-export function writeProfileError(res: ServerResponse, error: unknown): void {
-  if (error instanceof DshProfileError) {
-    const status = error.code === 'notFound' ? 404 : error.code === 'exists' ? 409 : 400
-    writeJsonError(res, status, error.message, error.code)
-    return
-  }
-  writeJsonError(res, 500, errorMessage(error))
-}
-
 /** Stream a raw request body to a file, enforcing a byte cap. */
 export async function writeRequestBodyToFile(req: IncomingMessage, dest: string, maxBytes: number): Promise<number> {
   const sink = createWriteStream(dest)
@@ -344,32 +325,6 @@ export function buildFileDiffBody(body: unknown): BuildFileDiffBodyResult {
 }
 
 /**
- * 解析「一键上传/我的配置」请求体的 form 字段：仅 { name, description?, categories?, mode? }。
- * name 必填（非空字符串，trim 后取）；description 可选字符串；categories 可选字符串数组；
- * mode 可选 'migrate' | 'share'（F6 分享模式，非法值忽略→缺省 migrate）。非法 → null（调用方返回 400）。
- */
-export function parseMeForm(raw: unknown): { name: string; id?: string; description?: string; categories?: string[]; mode?: 'migrate' | 'share' } | null {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const obj = raw as Record<string, unknown>
-  const name = typeof obj['name'] === 'string' ? obj['name'].trim() : ''
-  if (name === '') return null
-  const form: { name: string; id?: string; description?: string; categories?: string[]; mode?: 'migrate' | 'share' } = { name }
-  // update 模式的可选显式 id（「更新」按钮预填；upload 时省略）
-  const idRaw = obj['id']
-  if (typeof idRaw === 'string' && idRaw.trim() !== '') form.id = idRaw.trim()
-  const description = obj['description']
-  if (typeof description === 'string' && description.trim() !== '') form.description = description.trim()
-  const categoriesRaw = obj['categories']
-  if (Array.isArray(categoriesRaw)) {
-    const categories = categoriesRaw.filter((c): c is string => typeof c === 'string' && c.trim() !== '')
-    if (categories.length > 0) form.categories = categories
-  }
-  // F6 分享模式：仅接受字面量 'share' / 'migrate'（其余忽略 → 缺省 migrate），随 form 透传 MyRepoService
-  if (obj['mode'] === 'share' || obj['mode'] === 'migrate') form.mode = obj['mode']
-  return form
-}
-
-/**
  * GitHub 凭据「缺失或失效」判定（issue #29）：`no_token`（credentials 里从未配置 token）与
  * `unauthorized`（401，token 过期/被撤销）对用户都是同一个「未登录」，必须走同一分支——
  * 否则 `no_token` 会落到 500，UI 把「未登录」渲染成「登录状态读取失败」的误导性横幅。
@@ -396,11 +351,11 @@ export function sessionHealthNextSteps(rowCount: number, summary: { bySeverity: 
   const notes: string[] = []
   const blocking = (summary.bySeverity['blocksStartup'] ?? 0) + (summary.bySeverity['unloadable'] ?? 0)
   if (blocking > 0) {
-    commands.push({ command: 'dsh-config-manager sessions repair', reason: 'preview-repair-plan' })
+    commands.push({ command: 'dsh-sync-lite sessions repair', reason: 'preview-repair-plan' })
   }
   if (rowCount > 0) {
     // 修复必须在 DSH **停止**时进行（两个同类生态工具同结论；运行中改写会让它下次启动报 corrupt）
-    commands.push({ command: 'dsh-config-manager sessions doctor --json', reason: 'offline-inspection' })
+    commands.push({ command: 'dsh-sync-lite sessions doctor --json', reason: 'offline-inspection' })
   }
   if (summary.deepUnverified > 0) notes.push('deep-unverified')
   return { commands, notes }
@@ -537,188 +492,6 @@ export function planToConfirmItems(plan: ImportPlan): SyncConfirmItem[] {
       ...(item.target !== undefined ? { target: item.target } : {}),
     }
   })
-}
-
-/** autosync interval 类型守卫 */
-export function isAutosyncInterval(v: unknown): v is AutosyncInterval {
-  return v === '5m' || v === '15m' || v === '30m' || v === '60m' || v === '6h' || v === '12h' || v === '24h'
-}
-
-/**
- * 状态回填用的「未落地分区」（`sync-state.json` 的 `unlandedSections`）。
- *
- * 只读 + 失败即空：status 是高频只读端点，状态文件缺失/损坏绝不能让整张卡片失败；
- * 也刻意不打印 —— 读不到是常态，日志留给调度器。读坏与「没有」在这里同义（都不上徽章）。
- * 判据与调度器默认实现同源：`loadSyncState(...).unlandedSections ?? []`（S2 可抽成公共函数）。
- *
- * issue #178：与轮数是**同一份盘面快照**，所以两件事一起读（`readUnlandedLedger`）——
- * 分两次读会在**两次读之间恰好落一轮**时得到自相矛盾的一对（集合里没有、轮数表里有）。
- */
-
-/**
- * issue #178：各分区**连续未落地轮数**（`sync-state.json` 的 `unlandedRounds`）。
- *
- * **读不到 / 老文件没有这字段 ⇒ `undefined`（未知），绝不回落 `{}`**：面板据此判「基线是否过期」，
- * 回落空表等于把「说不准」报成「新鲜」——正是 #178 要消灭的谎报。同一个文件只读一次，
- * 与 `unlandedSections` 一起取（两件事实必须来自同一份盘面快照，否则交集会自相矛盾）。
- */
-async function readV1UnlandedLedger(dir: string): Promise<{
-  sections: SectionId[]
-  rounds: Partial<Record<SectionId, number>> | undefined
-}> {
-  try {
-    const state = await loadSyncState(dir)
-    return { sections: [...(state.unlandedSections ?? [])], rounds: state.unlandedRounds }
-  } catch {
-    return { sections: [], rounds: undefined }
-  }
-}
-
-async function readUnlandedLedger(dir: string, channel?: SyncTransportType): Promise<{
-  sections: SectionId[]
-  rounds: Partial<Record<SectionId, number>> | undefined
-}> {
-  if (channel === 'gist') return await readV1UnlandedLedger(dir)
-  const v2 = await readV2UnlandedLedger(dir)
-  if (v2.kind === 'ok') {
-    return { sections: [...v2.snapshot.unlandedSections], rounds: { ...v2.snapshot.unlandedRounds } }
-  }
-  if (v2.kind === 'corrupt') {
-    return { sections: [], rounds: undefined }
-  }
-  return await readV1UnlandedLedger(dir)
-}
-
-/** 自动同步状态响应（GET /sync/autosync 与 POST 回填；读盘计算 elapsedMs）。 */
-export async function buildAutosyncStatus(dir: string, channel: SyncTransportType): Promise<AutosyncStatusResponse> {
-  const cfg = await readAutosyncConfig(dir, channel)
-  const elapsedMs = cfg.lastRunAt === undefined || cfg.lastRunAt === ''
-    ? -1
-    : Math.max(0, Date.now() - Date.parse(cfg.lastRunAt))
-  // issue #105：只有本轮真的失败才回传错误原文（success/skipped/partial 不得带上一轮的旧错误）
-  const failureMessage = lastRunFailureMessage(cfg)
-  const unlanded = await readUnlandedLedger(dir, channel)
-  return {
-    enabled: cfg.enabled,
-    interval: cfg.interval,
-    // 真·自动同步三件套（缺省值在读取层已补齐，这里回传「生效中的值」）
-    realtime: cfg.realtime ?? DEFAULT_AUTOSYNC_REALTIME,
-    remoteCheckMs: cfg.remoteCheckMs ?? DEFAULT_AUTOSYNC_REMOTE_CHECK_MS,
-    autoApplyTier: cfg.autoApplyTier ?? DEFAULT_AUTOSYNC_AUTO_APPLY_TIER,
-    conflictPolicy: cfg.conflictPolicy ?? DEFAULT_AUTOSYNC_CONFLICT_POLICY,
-    // 自动应用白名单（undefined = 仍按 autoApplyTier 分流）/ 失败回滚开关 / 未落地分区
-    autoApplySections: cfg.autoApplySections,
-    rollbackOnError: cfg.rollbackOnError ?? true,
-    unlandedSections: unlanded.sections,
-    // issue #178：连续未落地轮数（缺席 = 未知，面板据此「不出提示」而不是报「新鲜」）
-    ...(unlanded.rounds !== undefined ? { unlandedRounds: unlanded.rounds } : {}),
-    ...(cfg.lastRunAt !== undefined ? { lastRunAt: cfg.lastRunAt } : {}),
-    ...(cfg.lastCheckStatus !== undefined ? { lastCheckStatus: cfg.lastCheckStatus } : {}),
-    ...(cfg.lastSyncAt !== undefined ? { lastSyncAt: cfg.lastSyncAt } : {}),
-    ...(cfg.lastRunStatus !== undefined ? { lastRunStatus: cfg.lastRunStatus } : {}),
-    ...(failureMessage !== undefined ? { lastRunMessage: failureMessage } : {}),
-    // issue #79：跳过原因以**码**回传（界面本地化）；不再只留在 info 级日志里
-    ...(cfg.lastRunSkipReason !== undefined ? { lastRunSkipReason: cfg.lastRunSkipReason } : {}),
-    ...(cfg.lastRunSkipCount !== undefined ? { lastRunSkipCount: cfg.lastRunSkipCount } : {}),
-    consecutiveFailures: cfg.consecutiveFailures,
-    elapsedMs,
-    ...(cfg.lastRunHistoryId !== undefined ? { lastRunHistoryId: cfg.lastRunHistoryId } : {}),
-    ...(cfg.lastRunNextRetryAt !== undefined ? { lastRunNextRetryAt: cfg.lastRunNextRetryAt } : {}),
-  }
-}
-
-/** 全部通道的自动同步状态（status 路由一次返回；UI 按当前 tab 取对应通道）。 */
-export async function buildAutosyncStatusByChannel(dir: string): Promise<Record<SyncTransportType, AutosyncStatusResponse>> {
-  const all = await readAllAutosyncConfigs(dir)
-  // 非 Gist 通道优先读 Sync v2 台账（缺席回退 v1 `sync-state.json`），Gist 保持 v1 口径
-  const v1Unlanded = await readV1UnlandedLedger(dir)
-  const v2Read = await readV2UnlandedLedger(dir)
-  const nonGistUnlanded = v2Read.kind === 'ok'
-    ? { sections: [...v2Read.snapshot.unlandedSections], rounds: { ...v2Read.snapshot.unlandedRounds } }
-    : v2Read.kind === 'corrupt'
-      ? { sections: [], rounds: undefined }
-      : v1Unlanded
-  const build = async (channel: SyncTransportType): Promise<AutosyncStatusResponse> => {
-    const cfg = all[channel]
-    const unlanded = channel === 'gist' ? v1Unlanded : nonGistUnlanded
-    const elapsedMs = cfg.lastRunAt === undefined || cfg.lastRunAt === ''
-      ? -1
-      : Math.max(0, Date.now() - Date.parse(cfg.lastRunAt))
-    // issue #105：同 buildAutosyncStatus —— 只有本轮失败才带错误原文
-    const failureMessage = lastRunFailureMessage(cfg)
-    return {
-      enabled: cfg.enabled,
-      interval: cfg.interval,
-      realtime: cfg.realtime ?? DEFAULT_AUTOSYNC_REALTIME,
-      remoteCheckMs: cfg.remoteCheckMs ?? DEFAULT_AUTOSYNC_REMOTE_CHECK_MS,
-      autoApplyTier: cfg.autoApplyTier ?? DEFAULT_AUTOSYNC_AUTO_APPLY_TIER,
-      conflictPolicy: cfg.conflictPolicy ?? DEFAULT_AUTOSYNC_CONFLICT_POLICY,
-      autoApplySections: cfg.autoApplySections,
-      rollbackOnError: cfg.rollbackOnError ?? true,
-      unlandedSections: unlanded.sections,
-      // issue #178：同 buildAutosyncStatus —— 缺席 = 未知，不造空表
-      ...(unlanded.rounds !== undefined ? { unlandedRounds: unlanded.rounds } : {}),
-      ...(cfg.lastRunAt !== undefined ? { lastRunAt: cfg.lastRunAt } : {}),
-      ...(cfg.lastCheckStatus !== undefined ? { lastCheckStatus: cfg.lastCheckStatus } : {}),
-      ...(cfg.lastSyncAt !== undefined ? { lastSyncAt: cfg.lastSyncAt } : {}),
-      ...(cfg.lastRunStatus !== undefined ? { lastRunStatus: cfg.lastRunStatus } : {}),
-      ...(failureMessage !== undefined ? { lastRunMessage: failureMessage } : {}),
-      ...(cfg.lastRunSkipReason !== undefined ? { lastRunSkipReason: cfg.lastRunSkipReason } : {}),
-      ...(cfg.lastRunSkipCount !== undefined ? { lastRunSkipCount: cfg.lastRunSkipCount } : {}),
-      consecutiveFailures: cfg.consecutiveFailures,
-      elapsedMs,
-      ...(cfg.lastRunHistoryId !== undefined ? { lastRunHistoryId: cfg.lastRunHistoryId } : {}),
-      ...(cfg.lastRunNextRetryAt !== undefined ? { lastRunNextRetryAt: cfg.lastRunNextRetryAt } : {}),
-    }
-  }
-  const out = {} as Record<SyncTransportType, AutosyncStatusResponse>
-  // t32/B7：通道集合来自唯一枚举（顺序与逐个 await 语义不变）
-  for (const channel of SYNC_CHANNELS) out[channel] = await build(channel)
-  return out
-}
-
-/** GET /sync/autosync 响应类型（与 sync-api.ts AutosyncStatusResponse 对齐） */
-export interface AutosyncStatusResponse {
-  enabled: boolean
-  interval: AutosyncInterval
-  /** 真·自动同步：本地改动即时触发（缺省 true） */
-  realtime: boolean
-  /** realtime 下的远端轮询间隔（ms） */
-  remoteCheckMs: number
-  /** 自动应用的最高风险等级（缺省 medium：plugins/mcp 也自动落盘） */
-  autoApplyTier: AutosyncAutoApplyTier
-  /** 双侧都改时的策略（缺省 local：保留本机并推上去） */
-  conflictPolicy: AutosyncConflictPolicy
-  /**
-   * 自动应用分区白名单（逐条点名）。
-   *
-   * 缺省 undefined = 仍按 `autoApplyTier` 的等级分流（旧行为）；`[]` = 一个都不自动应用。
-   */
-  autoApplySections?: SectionId[]
-  /** 自动应用失败是否整体回滚（缺省 true = 既有行为） */
-  rollbackOnError?: boolean
-  /** 尚未落地到本机的分区（`sync-state.json` 的 unlandedSections；读不到 = []） */
-  unlandedSections?: SectionId[]
-  /**
-   * issue #178：各分区**连续未落地轮数**（与 `unlandedSections` 同一份 `sync-state.json` 快照）。
-   *
-   * **缺席 = 未知**（老 state 没这字段 / 状态读不到）：界面必须落到「说不准」而不是「新鲜」——
-   * 这条字段的唯一用途就是让面板能说出「基线停了几轮」，缺了它 #178 的静默失效无法提示。
-   */
-  unlandedRounds?: Partial<Record<SectionId, number>>
-  lastRunAt?: string
-  lastCheckStatus?: 'upToDate' | AutosyncRunStatus
-  lastSyncAt?: string
-  lastRunStatus?: AutosyncRunStatus
-  lastRunMessage?: string
-  /** issue #79：本轮跳过的**结构化原因码**（界面按码取字典；语言在渲染那一刻解析） */
-  lastRunSkipReason?: string
-  /** 跳过涉及的分区数（当前仅 conflict：远端另有 N 个分区待确认） */
-  lastRunSkipCount?: number
-  consecutiveFailures: number
-  elapsedMs: number
-  lastRunHistoryId?: string
-  lastRunNextRetryAt?: string
 }
 
 /* ---------------------------------------------------------- 恢复执行层（已下沉，SYNC-BUSY-05）

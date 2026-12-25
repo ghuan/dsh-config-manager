@@ -17,7 +17,7 @@ import type { SyncSnapshot } from '../transport.ts';
 import { zhMsg } from '../../core/messages.ts';
 
 const BASE = 'https://dav.example.com/dav/config';
-const COL = BASE + '/dsh-config-manager';
+const COL = BASE + '/dsh-sync-lite';
 const COL_URL = COL + '/';
 const INDEX_URL = COL + '/index.json';
 const BLOBS_INDEX_URL = COL + '/blobs-index.json';

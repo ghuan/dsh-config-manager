@@ -2,7 +2,7 @@
  * m-webdav-channel：WebDAV 同步通道测试（TDD：先红后绿）。
  *
  * 验证点（验收判据 m1-red-green + m1-interface）：
- * - 远端布局 <base>/dsh-config-manager/<id>.json + <base>/dsh-config-manager/index.json
+ * - 远端布局 <base>/dsh-sync-lite/<id>.json + <base>/dsh-sync-lite/index.json
  * - list：GET index.json，缺失视为空，按 createdAt 升序
  * - upload：幂等 MKCOL → 快照级跳过（同 id 且 sections hash 全等免上传）→ PUT <id>.json →
  *   合并写回 index.json（meta 最后落盘）；返回 computeSnapshotMeta
@@ -114,7 +114,7 @@ test('list：index.json 缺失（404）→ 空列表', async () => {
   const calls = makeCalls();
   const handler = (m: MockRequest): WebDavResponse => {
     assert.equal(m.method, 'GET');
-    assert.equal(m.url, 'https://dav.example.com/dav/config/dsh-config-manager/index.json');
+    assert.equal(m.url, 'https://dav.example.com/dav/config/dsh-sync-lite/index.json');
     return res(404, '');
   };
   const t = new WebDavTransport(makeOptions({ request: mockReq(calls, handler) }));
@@ -170,7 +170,7 @@ test('upload：幂等 MKCOL → PUT <id>.json → 合并写回 index.json，返�
   // 自证远端没有历史内容，t66）** → PUT <id>.json → PUT index（meta 最后落盘）。
   // 注意：探针那一跳是 t66 新增的**请求顺序契约**，不是放宽断言 —— 写路径的 body/顺序断言逐字保留。
   assert.equal(calls[0]!.method, 'MKCOL', '应先创建 snapshots 集合');
-  assert.equal(calls[0]!.url, 'https://dav.example.com/dav/config/dsh-config-manager/');
+  assert.equal(calls[0]!.url, 'https://dav.example.com/dav/config/dsh-sync-lite/');
   assert.equal(calls[1]!.method, 'GET', '应先读 index 做快照级跳过判定');
   assert.match(calls[1]!.url, /index\.json$/);
   assert.equal(calls[2]!.method, 'GET', 'index 404 → 必须先做三态探针（t66）');
@@ -334,7 +334,7 @@ test('download：GET <id>.json 解析成 SyncSnapshot（roundtrip 一致）', as
   const snap = sampleSnapshot();
   const handler = (m: MockRequest): WebDavResponse => {
     assert.equal(m.method, 'GET');
-    assert.equal(m.url, 'https://dav.example.com/dav/config/dsh-config-manager/snap-001.json');
+    assert.equal(m.url, 'https://dav.example.com/dav/config/dsh-sync-lite/snap-001.json');
     return res(200, JSON.stringify(snap));
   };
   const t = new WebDavTransport(makeOptions({ request: mockReq(calls, handler) }));
@@ -415,7 +415,7 @@ test('delete：DELETE <id>.json + 摘除 index 条目并写回', async () => {
   ];
   const handler = (m: MockRequest): WebDavResponse => {
     if (m.method === 'DELETE') {
-      assert.equal(m.url, 'https://dav.example.com/dav/config/dsh-config-manager/snap-del.json');
+      assert.equal(m.url, 'https://dav.example.com/dav/config/dsh-sync-lite/snap-del.json');
       return res(204, '');
     }
     if (m.method === 'GET') return res(200, JSON.stringify(existing));
@@ -648,7 +648,7 @@ test('重定向：GET index.json 302 → 200（同源，123pan 场景）→ list
   const meta = computeSnapshotMeta(sampleSnapshot());
   const { server, port } = await startTestServer((rec, res) => {
     assert.equal(rec.method, 'GET');
-    if (rec.url === '/dav/dsh-config-manager/index.json') {
+    if (rec.url === '/dav/dsh-sync-lite/index.json') {
       res.writeHead(302, { Location: '/dl/index.json?sig=abc' }); // 相对 Location
       res.end();
       return;
@@ -700,12 +700,12 @@ test('重定向：GET 跨源 302 → 目标请求不带 Authorization（CDN 直�
 test('重定向：同源 302 → 保留 Authorization（服务器可能按 Basic 认证续用）', async () => {
   const { server, port, recs } = await startRecordingServer((rec, res) => {
     assert.equal(rec.method, 'GET');
-    if (rec.url === '/dav/dsh-config-manager/index.json') {
-      res.writeHead(302, { Location: '/dav/dsh-config-manager/index2.json' });
+    if (rec.url === '/dav/dsh-sync-lite/index.json') {
+      res.writeHead(302, { Location: '/dav/dsh-sync-lite/index2.json' });
       res.end();
       return;
     }
-    if (rec.url === '/dav/dsh-config-manager/index2.json') {
+    if (rec.url === '/dav/dsh-sync-lite/index2.json') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end('[]');
       return;
@@ -739,7 +739,7 @@ test('重定向：PUT 302（同源）→ 保持方法与请求体（WebDAV uploa
       res.end();
       return;
     }
-    if (rec.method === 'PUT' && rec.url.startsWith('/dav/dsh-config-manager/snap-001.json')) {
+    if (rec.method === 'PUT' && rec.url.startsWith('/dav/dsh-sync-lite/snap-001.json')) {
       if (!rec.url.includes('hop=2')) {
         // 302 到同源（含 query 的绝对路径）→ 必须保持 PUT + 完整 body
         res.writeHead(302, { Location: rec.url + '?hop=2' });
@@ -762,7 +762,7 @@ test('重定向：PUT 302（同源）→ 保持方法与请求体（WebDAV uploa
     const t = makeRealTransport(`http://127.0.0.1:${port}/dav`);
     await t.upload(sampleSnapshot());
     const snapPuts = recs.filter(
-      (r) => r.method === 'PUT' && r.url.startsWith('/dav/dsh-config-manager/snap-001.json'),
+      (r) => r.method === 'PUT' && r.url.startsWith('/dav/dsh-sync-lite/snap-001.json'),
     );
     assert.ok(snapPuts.length >= 2, '302 后应重发 PUT');
     for (const p of snapPuts) {
@@ -787,10 +787,10 @@ test('重定向：303（非 GET）→ 降级为 GET 并丢弃请求体', async (
       res.end();
       return;
     }
-    if (rec.method === 'PUT' && rec.url.startsWith('/dav/dsh-config-manager/snap-001.json')) {
+    if (rec.method === 'PUT' && rec.url.startsWith('/dav/dsh-sync-lite/snap-001.json')) {
       if (!rec.url.includes('see-other')) {
         // 303 See Other：非 GET 方法必须降级为 GET（语义：结果已在别处）
-        res.writeHead(303, { Location: '/dav/dsh-config-manager/snap-001.json?see-other=1' });
+        res.writeHead(303, { Location: '/dav/dsh-sync-lite/snap-001.json?see-other=1' });
         res.end();
         return;
       }
@@ -815,7 +815,7 @@ test('重定向：303（非 GET）→ 降级为 GET 并丢弃请求体', async (
     const t = makeRealTransport(`http://127.0.0.1:${port}/dav`);
     await t.upload(sampleSnapshot());
     const firstPut = recs.find(
-      (r) => r.method === 'PUT' && r.url.startsWith('/dav/dsh-config-manager/snap-001.json') && !r.url.includes('see-other'),
+      (r) => r.method === 'PUT' && r.url.startsWith('/dav/dsh-sync-lite/snap-001.json') && !r.url.includes('see-other'),
     );
     assert.ok(firstPut, '首次请求应为 PUT（带完整 body）');
     assert.ok(firstPut!.body.length > 0, '303 前 PUT 应携带请求体');

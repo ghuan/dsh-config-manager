@@ -118,7 +118,7 @@ test('#168 A4 excluded 缺原因码：用机器码占位 unknown，不伪造成�
 function exportManifest(withRedactions: boolean): Manifest {
   return {
     schemaVersion: 1,
-    exporter: { name: 'dsh-config-manager', version: '0.0.0-test' },
+    exporter: { name: 'dsh-sync-lite', version: '0.0.0-test' },
     source: { dshVersion: '1.2.3', platform: 'win32', arch: 'x64' },
     exportedAt: NOW,
     sections: { skills: true } as Record<SectionId, boolean>,

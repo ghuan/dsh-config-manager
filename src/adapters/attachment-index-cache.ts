@@ -17,7 +17,7 @@ import type { HostContext } from '../core/types.ts';
 import type { AttachmentRefMeta } from '../utils/attachment-refs.ts';
 
 /** 缓存文件位置（DSH home 相对）。放在插件自己的数据目录下，不占宿主的 cache/。 */
-export const ATTACHMENT_CACHE_REL = 'dsh-config-manager/cache/attachment-refs.v1.json';
+export const ATTACHMENT_CACHE_REL = 'dsh-sync-lite/cache/attachment-refs.v1.json';
 
 /**
  * v2 = 条目里带附件真名（`name`）。
@@ -121,7 +121,7 @@ export async function saveAttachmentRefCache(
   }
   const payload = Buffer.from(JSON.stringify({ version: CACHE_VERSION, logs }), 'utf8');
   try {
-    if (ctx.fs.ensureDir !== undefined) await ctx.fs.ensureDir.call(ctx.fs, 'dsh-config-manager/cache');
+    if (ctx.fs.ensureDir !== undefined) await ctx.fs.ensureDir.call(ctx.fs, 'dsh-sync-lite/cache');
     await ctx.fs.writeFile(ATTACHMENT_CACHE_REL, payload);
   } catch {
     // 缓存写不进去只影响下一次的速度，不影响本次结果的正确性。

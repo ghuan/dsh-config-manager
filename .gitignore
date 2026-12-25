@@ -61,3 +61,6 @@ docs/plans/**/audit/out/
 
 # 审计用的浏览器驱动包（单文件 3.7 MB，随 Playwright 版本重建；不是源码）
 docs/plans/**/audit/harness/
+
+tsc-out.txt
+tsc-verify.txt

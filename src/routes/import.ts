@@ -71,7 +71,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
   } = env
   return [
     // ------------------------------------------------------------ download
-    endpoint({ path: '/api/dsh-config-manager/download', methods: ['GET'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/download', methods: ['GET'] }, async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const p = queryParam(url, 'path')
       if (p === undefined || p === '') {
@@ -109,7 +109,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
       })
     }),
     // -------------------------------------------------------------- upload
-    endpoint({ path: '/api/dsh-config-manager/upload', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/upload', methods: ['POST'] }, async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const name = queryParam(url, 'name') ?? 'backup.zip'
       const declared = Number(req.headers['content-length'])
@@ -141,7 +141,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
     // 因此顺带在明文 ZIP 上解出内部凭据覆盖清单（refs，非值）一并返回——
     // 导入全程只需输入这一次密码，无需第二个密码校验页面。
     // 密码仅内存随请求体传入，绝不落盘/落日志；解出的明文 ZIP 亦为临时文件，导入结束后清理。
-    endpoint({ path: '/api/dsh-config-manager/decrypt-archive', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/decrypt-archive', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       const encryptedPath = typeof body?.['zipPath'] === 'string' ? body['zipPath'] : ''
       if (encryptedPath === '' || !isControlledPath(encryptedPath, roots)) {
@@ -190,7 +190,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
       }
     }),
     // ------------------------------------------------------------- execute
-    endpoint({ path: '/api/dsh-config-manager/execute', methods: ['POST'] }, withMutationGate('import-apply', async (req, res, lockCtx, journalCtx) => {
+    endpoint({ path: '/api/dsh-sync-lite/execute', methods: ['POST'] }, withMutationGate('import-apply', async (req, res, lockCtx, journalCtx) => {
       const body = await readJsonBody(req)
       const zipPath = typeof body?.['zipPath'] === 'string' ? body['zipPath'] : ''
       if (zipPath === '' || !isControlledPath(zipPath, roots)) {
@@ -366,7 +366,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
     }, { deferredSnapshot: true, tracked: false })),
     // ------------------------------------------------------------ progress
     // m1：查询单个 run 的实时状态（轮询 / 刷新恢复用；runId 不可猜，走 loopback-only 守卫）
-    endpoint({ path: '/api/dsh-config-manager/progress', methods: ['GET'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/progress', methods: ['GET'] }, async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const runId = queryParam(url, 'runId')
       if (runId === undefined || runId === '') {
@@ -383,7 +383,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
     // ----------------------------------------------------------------- runs
     // m1：列出 run（刷新恢复时重新订阅进度用）。
     // scope=recent 供「运行中心」一次拿全 running + 刚结束的 run（终态受保留期约束，非持久审计）。
-    endpoint({ path: '/api/dsh-config-manager/runs', methods: ['GET'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/runs', methods: ['GET'] }, async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const scope = queryParam(url, 'scope')
       // 自动同步轮：运行中一律列出（带真实进度）；终态只保留用户发起（manual / enable-toggle /
@@ -397,7 +397,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
     // 运行中心「终止」：只在**计划项边界**生效的协作式取消（abort run 级信号）。
     // 故意**不经 withMutationGate**：调用时 /execute 正持 GLOBAL 环境锁，走 gate 必然 423
     // mutation-locked（与 /execute/skip 同一处置）。决策由 /runs/cancel/decision 回传。
-    endpoint({ path: '/api/dsh-config-manager/runs/cancel', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/runs/cancel', methods: ['POST'] }, async (req, res) => {
       const body = await readJsonBody(req)
       const runId = typeof body?.['runId'] === 'string' ? body['runId'] : ''
       if (runId === '') {
@@ -425,7 +425,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
       writeJson(res, 200, { requested: true })
     }),
     // 用户选择：回滚 / 保留已应用项（安全点上的引擎正在等这个回答；超时由 /execute 侧兜底）
-    endpoint({ path: '/api/dsh-config-manager/runs/cancel/decision', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/runs/cancel/decision', methods: ['POST'] }, async (req, res) => {
       const body = await readJsonBody(req)
       const runId = typeof body?.['runId'] === 'string' ? body['runId'] : ''
       const raw = body?.['decision']
@@ -448,7 +448,7 @@ export function importRoutes(env: RoutesEnv): WebRoute[] {
     // -------------------------------------------------- execute/skip
     // 用户跳过当前计划项（导入中，目前仅插件安装）：abort 当前项的中止控制器 → 引擎
     // 捕获 ImportUserSkippedError 记为 user-skipped，导入继续执行其余项。
-    endpoint({ path: '/api/dsh-config-manager/execute/skip', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/execute/skip', methods: ['POST'] }, async (req, res) => {
       const body = await readJsonBody(req)
       const runId = typeof body?.['runId'] === 'string' ? body['runId'] : ''
       if (runId === '') {

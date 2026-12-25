@@ -298,10 +298,10 @@ test('extractSyncSessions: limit 非法（负数 / 小数 / 非数字）→ 归�
 });
 
 test('syncPasswordRef: 加密 / 解密密码按通道各自独立（值只进 DSH credentials）', () => {
-  assert.equal(syncPasswordRef('ENCRYPT', 'git'), 'DSH_CONFIG_MANAGER_SYNC_ENCRYPT_PASSWORD_GIT');
-  assert.equal(syncPasswordRef('ENCRYPT', 'webdav'), 'DSH_CONFIG_MANAGER_SYNC_ENCRYPT_PASSWORD_WEBDAV');
-  assert.equal(syncPasswordRef('DECRYPT', 'git'), 'DSH_CONFIG_MANAGER_SYNC_DECRYPT_PASSWORD_GIT');
-  assert.equal(syncPasswordRef('DECRYPT', 'webdav'), 'DSH_CONFIG_MANAGER_SYNC_DECRYPT_PASSWORD_WEBDAV');
+  assert.equal(syncPasswordRef('ENCRYPT', 'git'), 'DSH_SYNC_LITE_SYNC_ENCRYPT_PASSWORD_GIT');
+  assert.equal(syncPasswordRef('ENCRYPT', 'webdav'), 'DSH_SYNC_LITE_SYNC_ENCRYPT_PASSWORD_WEBDAV');
+  assert.equal(syncPasswordRef('DECRYPT', 'git'), 'DSH_SYNC_LITE_SYNC_DECRYPT_PASSWORD_GIT');
+  assert.equal(syncPasswordRef('DECRYPT', 'webdav'), 'DSH_SYNC_LITE_SYNC_DECRYPT_PASSWORD_WEBDAV');
   // 与既有 token / webdav 口令槽位不冲突
   assert.notEqual(syncPasswordRef('ENCRYPT', 'git'), SYNC_CREDENTIAL_REF);
   assert.notEqual(syncPasswordRef('DECRYPT', 'webdav'), SYNC_WEBDAV_CREDENTIAL_REF);

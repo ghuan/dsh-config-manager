@@ -42,7 +42,7 @@ function makeReport(
     } as DiskUsageReport['areas'][DiskUsageScanArea];
   }
   return {
-    dataDir: 'C:/home/.dsh/dsh-config-manager',
+    dataDir: 'C:/home/.dsh/dsh-sync-lite',
     totalBytes: 0,
     totalFiles: 0,
     reclaimableBytes: 0,
@@ -58,7 +58,7 @@ function legacyEntry(over: Partial<DiskUsageLegacyEntry> = {}): DiskUsageLegacyE
   return {
     id: 'legacy-checkpoints',
     relPath: 'checkpoints',
-    path: 'C:/home/.dsh/dsh-config-manager/checkpoints',
+    path: 'C:/home/.dsh/dsh-sync-lite/checkpoints',
     sizeBytes: 0,
     fileCount: 0,
     unreadable: false,

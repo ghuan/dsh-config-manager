@@ -35,7 +35,7 @@ async function tempDataDir(): Promise<string> {
 }
 
 test('默认档案：作用域 = 历史 sync/，槽位名不加后缀（零迁移）', () => {
-  const dataDir = join(tmpdir(), 'home', 'dsh-config-manager')
+  const dataDir = join(tmpdir(), 'home', 'dsh-sync-lite')
   for (const raw of [SYNC_DEFAULT_PROFILE, undefined, '', '  ']) {
     const scope = syncScopeFor(dataDir, raw)
     assert.equal(scope.profile, 'web')
@@ -44,13 +44,13 @@ test('默认档案：作用域 = 历史 sync/，槽位名不加后缀（零迁�
     assert.equal(scope.dir, join(dataDir, 'sync'))
     assert.equal(scope.tokenRef, SYNC_CREDENTIAL_REF)
     assert.equal(scope.webdavPasswordRef, SYNC_WEBDAV_CREDENTIAL_REF)
-    assert.equal(scope.scopeRef('DSH_CONFIG_MANAGER_S3_SECRET_KEY'), 'DSH_CONFIG_MANAGER_S3_SECRET_KEY')
+    assert.equal(scope.scopeRef('DSH_SYNC_LITE_S3_SECRET_KEY'), 'DSH_SYNC_LITE_S3_SECRET_KEY')
     assert.equal(scope.passwordRef('ENCRYPT', 'git'), syncPasswordRef('ENCRYPT', 'git'))
   }
 })
 
 test('其它档案：目录 = sync-profiles/<name>，槽位追加 __<PROFILE>', () => {
-  const dataDir = join(tmpdir(), 'home', 'dsh-config-manager')
+  const dataDir = join(tmpdir(), 'home', 'dsh-sync-lite')
   const scope = syncScopeFor(dataDir, 'Test1')
   assert.equal(scope.profile, 'Test1')
   assert.equal(scope.isDefault, false)
@@ -60,7 +60,7 @@ test('其它档案：目录 = sync-profiles/<name>，槽位追加 __<PROFILE>', 
   assert.equal(scope.tokenRef, SYNC_CREDENTIAL_REF + '__TEST1')
   assert.equal(scope.webdavPasswordRef, SYNC_WEBDAV_CREDENTIAL_REF + '__TEST1')
   assert.equal(scope.scopeRef('FOO'), 'FOO__TEST1')
-  assert.equal(scope.passwordRef('DECRYPT', 'webdav'), 'DSH_CONFIG_MANAGER_SYNC_DECRYPT_PASSWORD_WEBDAV__TEST1')
+  assert.equal(scope.passwordRef('DECRYPT', 'webdav'), 'DSH_SYNC_LITE_SYNC_DECRYPT_PASSWORD_WEBDAV__TEST1')
   // 槽位名必须满足 credentials 的 POSIX env-var 形态（否则写入被拒）
   for (const ref of [scope.tokenRef, scope.webdavPasswordRef, scope.passwordRef('ENCRYPT', 's3')]) {
     assert.match(ref, /^[A-Z_][A-Z0-9_]*$/)
@@ -68,7 +68,7 @@ test('其它档案：目录 = sync-profiles/<name>，槽位追加 __<PROFILE>', 
 })
 
 test('从作用域目录还原 scope：非默认目录反查档案，默认与临时目录保持历史槽位', () => {
-  const dataDir = join(tmpdir(), 'home', 'dsh-config-manager')
+  const dataDir = join(tmpdir(), 'home', 'dsh-sync-lite')
   const desktop = syncScopeFromDir(join(dataDir, 'sync-profiles', 'desktop'))
   assert.equal(desktop.profile, 'desktop')
   assert.equal(desktop.isDefault, false)
@@ -121,8 +121,8 @@ test('legacy 槽位表：默认档案为空；其它档案覆盖 token / WebDAV 
   assert.ok(from.includes(SYNC_CREDENTIAL_REF))
   assert.ok(from.includes(SYNC_WEBDAV_CREDENTIAL_REF))
   for (const channel of SYNC_CHANNELS) {
-    assert.ok(from.includes('DSH_CONFIG_MANAGER_SYNC_ENCRYPT_PASSWORD_' + channel.toUpperCase()))
-    assert.ok(from.includes('DSH_CONFIG_MANAGER_SYNC_DECRYPT_PASSWORD_' + channel.toUpperCase()))
+    assert.ok(from.includes('DSH_SYNC_LITE_SYNC_ENCRYPT_PASSWORD_' + channel.toUpperCase()))
+    assert.ok(from.includes('DSH_SYNC_LITE_SYNC_DECRYPT_PASSWORD_' + channel.toUpperCase()))
   }
   for (const provider of CLOUD_SYNC_PROVIDERS) {
     assert.ok(from.includes(CLOUD_SECRET_REFS[provider]))

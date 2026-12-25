@@ -1084,7 +1084,7 @@ test('重打包（S2）：覆盖量不缩水 —— 解出的明文与源盘逐�
 
 test('重打包（S2 真样本）：真实会话日志重打包后首帧相同、明文一致（无样本则跳过）', async (t) => {
   const sample = process.env['DCM_SESSION_SAMPLE']
-    ?? 'C:/Users/yzbtdmz1/.dsh/sessions/--D-Projects-personal-dsh-config-manager--/session-c87e336f-32bc-4a2e-b589-52fc9a965ffe/session.v4.jsonl.zstd';
+    ?? 'C:/Users/yzbtdmz1/.dsh/sessions/--D-Projects-personal-dsh-sync-lite--/session-c87e336f-32bc-4a2e-b589-52fc9a965ffe/session.v4.jsonl.zstd';
   if (!existsSync(sample)) {
     t.skip(`未找到真实会话样本（可设 DCM_SESSION_SAMPLE=${sample}）`);
     return;

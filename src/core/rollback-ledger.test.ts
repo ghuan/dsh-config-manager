@@ -60,7 +60,7 @@ async function makeFixture(): Promise<Fixture> {
   // realpath：Windows/macOS 的 os.tmpdir() 可能是未规范化拼写，而引擎内部一律 realpath
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cm-rollback-ledger-')))
   const homeDir = path.join(root, 'home')
-  const dataDir = path.join(homeDir, 'dsh-config-manager')
+  const dataDir = path.join(homeDir, 'dsh-sync-lite')
   const storeDir = path.join(dataDir, ROLLBACK_POINTS_DIR_NAME)
   const sessionsDir = path.join(homeDir, 'sessions')
   const unitDir = path.join(sessionsDir, 'proj-key', 'session-1111')

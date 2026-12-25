@@ -1,5 +1,5 @@
 /**
- * dsh-config-manager reinstall — 一键重装 DSH 程序（跨平台）。
+ * dsh-sync-lite reinstall — 一键重装 DSH 程序（跨平台）。
  *
  * 场景：DSH 配置损坏 / 无法启动时，用户可用本命令迅速重装 `@deepseek-ai/dsh`
  * 启动器（连同可选清理），装好后启动 GUI 插件，再同步远程仓库中的快照恢复配置。

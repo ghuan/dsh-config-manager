@@ -26,7 +26,7 @@ import { routeSpecOf, type WebRoute } from './kit.ts';
 import { readSyncSelection, SYNC_SELECTION_FILE } from '../sync/sync-selection.ts';
 import { zhMsg } from '../core/messages.ts';
 
-const BASE = '/api/dsh-config-manager/sync/selection';
+const BASE = '/api/dsh-sync-lite/sync/selection';
 
 /** 只取 `sync/selection` 一条路由（env 用结构替身：本组只碰 syncDir / credentials / selectionCache）。 */
 function routeOf(env: unknown): WebRoute {
@@ -317,7 +317,7 @@ test('selection-array-body-rejected：顶层 [] / "[]" / null / 123 ⇒ 400、�
  *     分区一条都没动 —— 最难查的假成功）；
  *  ② `skipped`（disabled / running）是**合法结论**，照 200 原样回传，由界面说清原因。
  */
-const RUN_BASE = '/api/dsh-config-manager/sync/autosync/run';
+const RUN_BASE = '/api/dsh-sync-lite/sync/autosync/run';
 
 type RunCall = { channel: string; reason: string | undefined };
 
@@ -447,16 +447,16 @@ test('SYNC-SCOPE-01 兜底告警文案：含档案名 / 来源 / 作用域目录
   const text = zhMsg('sync.scope.profileFallback', {
     profile: 'web',
     source: 'default',
-    syncDir: '/home/u/.dsh/dsh-config-manager/sync',
+    syncDir: '/home/u/.dsh/dsh-sync-lite/sync',
   });
   assert.match(text, /未提供/, '要说清「宿主没提供档案名」');
   assert.match(text, /web/, '要报兜底成了哪个档案');
   assert.match(text, /default/, '要报来源，便于对照四级判定');
-  assert.match(text, /\/home\/u\/\.dsh\/dsh-config-manager\/sync/, '要报当前作用域目录');
+  assert.match(text, /\/home\/u\/\.dsh\/dsh-sync-lite\/sync/, '要报当前作用域目录');
   assert.doesNotMatch(text, /\{profile\}|\{source\}|\{syncDir\}/, '占位不许漏填');
 });
 
-const STATUS_BASE = '/api/dsh-config-manager/sync/status';
+const STATUS_BASE = '/api/dsh-sync-lite/sync/status';
 
 function statusRouteOf(env: unknown): WebRoute {
   const routes = syncRoutes(env as never);

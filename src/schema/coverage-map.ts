@@ -84,7 +84,7 @@ export const COVERAGE_ROOTS: Record<
   credentialsStatus: { dynamic: 'credential-slots' },
   secrets: { dynamic: 'credential-values' },
   sessions: { roots: ['sessions/'] },
-  self: { roots: ['dsh-config-manager/', 'sync/', 'market/', 'exports/'] },
+  self: { roots: ['dsh-sync-lite/', 'sync/', 'market/', 'exports/'] },
   // 第三方插件数据落在**系统主目录**（`HostContext.osHomeDir`），不是 `$DSH_HOME`。
   pluginData: { dynamic: 'os-home-plugin-data' },
   pluginAssets: { dynamic: 'os-home-plugin-assets' },
@@ -115,7 +115,7 @@ export const COVERAGE_LANDING: Record<SectionId, string> = {
   credentialsStatus: 'host credential slots (status only, never values)',
   secrets: 'host credential slots (values; never enter the report)',
   sessions: 'sessions/',
-  self: 'dsh-config-manager/ + sync/ + market/ + exports/',
+  self: 'dsh-sync-lite/ + sync/ + market/ + exports/',
   pluginData: 'OS home dir/<plugin data dir> (HostContext.osHomeDir)',
   pluginAssets: 'OS home dir/<plugin asset dir> (HostContext.osHomeDir)',
   attachments: 'attachments/ (only objects referenced by sessions)',

@@ -57,12 +57,12 @@ test('云端点通道枚举唯一：S3 兼容系五家 + gist；守卫各归其�
 test('密钥槽位引用按通道唯一（值只写不回读）', () => {
   const refs = CLOUD_SYNC_PROVIDERS.map((p) => cloudSecretRef(p));
   assert.deepEqual(refs, [
-    'DSH_CONFIG_MANAGER_SYNC_S3_SECRET_ACCESS_KEY',
-    'DSH_CONFIG_MANAGER_SYNC_OSS_SECRET_ACCESS_KEY',
-    'DSH_CONFIG_MANAGER_SYNC_COS_SECRET_ACCESS_KEY',
-    'DSH_CONFIG_MANAGER_SYNC_MINIO_SECRET_ACCESS_KEY',
-    'DSH_CONFIG_MANAGER_SYNC_KODO_SECRET_ACCESS_KEY',
-    'DSH_CONFIG_MANAGER_SYNC_GIST_TOKEN',
+    'DSH_SYNC_LITE_SYNC_S3_SECRET_ACCESS_KEY',
+    'DSH_SYNC_LITE_SYNC_OSS_SECRET_ACCESS_KEY',
+    'DSH_SYNC_LITE_SYNC_COS_SECRET_ACCESS_KEY',
+    'DSH_SYNC_LITE_SYNC_MINIO_SECRET_ACCESS_KEY',
+    'DSH_SYNC_LITE_SYNC_KODO_SECRET_ACCESS_KEY',
+    'DSH_SYNC_LITE_SYNC_GIST_TOKEN',
   ]);
   assert.equal(new Set(refs).size, refs.length, '不同通道不得共用槽位');
 });
@@ -77,7 +77,7 @@ test('写入 S3 通道：密钥只进 credentials（文件只留标记），回�
       endpoint: 'https://s3.us-east-1.amazonaws.com/',
       region: ' us-east-1 ',
       bucket: 'demo-bucket',
-      prefix: '/dsh-config-manager/',
+      prefix: '/dsh-sync-lite/',
       accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
       secret: SECRET,
     }, writer);
@@ -88,7 +88,7 @@ test('写入 S3 通道：密钥只进 credentials（文件只留标记），回�
     assert.equal(JSON.stringify(view).includes(SECRET), false, '回传视图绝不含密钥值');
     assert.equal((view as CloudS3ChannelView).endpoint, 'https://s3.us-east-1.amazonaws.com');
     assert.equal((view as CloudS3ChannelView).region, 'us-east-1');
-    assert.equal((view as CloudS3ChannelView).prefix, 'dsh-config-manager');
+    assert.equal((view as CloudS3ChannelView).prefix, 'dsh-sync-lite');
 
     const raw = await fs.readFile(path.join(dir, CLOUD_SYNC_CONFIG_FILE), 'utf8');
     assert.equal(raw.includes(SECRET), false, '配置文件里绝不能出现密钥值');

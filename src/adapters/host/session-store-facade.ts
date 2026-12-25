@@ -39,7 +39,7 @@ export class DshSessionStoreFacade implements SessionStoreFacade {
   /** DSH 缺省会话根（配置改过时只影响快路径命中率，慢路径仍正确） */
   private readonly root: string
   /**
-   * 插件数据根（`<DSH_HOME>/dsh-config-manager`）—— **只**用于归位失败的诊断落盘。
+   * 插件数据根（`<DSH_HOME>/dsh-sync-lite`）—— **只**用于归位失败的诊断落盘。
    * 权威状态仍在 DSH（工作区注册表 / 会话存储），这里绝不旁路写任何 DSH 数据。
    */
   private readonly dataDir: string
@@ -69,7 +69,7 @@ export class DshSessionStoreFacade implements SessionStoreFacade {
   constructor(ctx: ServiceGetter, homeDir: string, msg: MsgFunc = zhMsg, log?: Logger, realpath?: (path: string) => Promise<string>) {
     this.ctx = ctx
     this.root = join(homeDir, 'sessions')
-    this.dataDir = join(homeDir, 'dsh-config-manager')
+    this.dataDir = join(homeDir, 'dsh-sync-lite')
     this.log = log ?? createLogger({ level: 'warn' })
     this.msgFunc = msg
     this.realpath = realpath ?? (async (value: string): Promise<string> => await fs.realpath(value))

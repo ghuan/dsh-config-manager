@@ -461,9 +461,9 @@ export function sessionHealthTruncated(response: SessionHealthResponse | null): 
  */
 export function sessionRepairCommands(): { command: string; reason: string }[] {
   return [
-    { command: 'dsh-config-manager sessions doctor --json', reason: 'diagnose' },
-    { command: 'dsh-config-manager sessions repair', reason: 'preview' },
-    { command: 'dsh-config-manager sessions repair --fix', reason: 'apply' },
+    { command: 'dsh-sync-lite sessions doctor --json', reason: 'diagnose' },
+    { command: 'dsh-sync-lite sessions repair', reason: 'preview' },
+    { command: 'dsh-sync-lite sessions repair --fix', reason: 'apply' },
   ]
 }
 

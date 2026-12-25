@@ -4,7 +4,7 @@
  * 背景（真实缺陷）：`src/adapters/plugins.ts` 会把 profile package.json 的依赖 spec
  * 原样记进 `PluginEntry.spec`，其中 `link:D:/path`、`file:./x.tgz` 指向**本机路径**——
  * 目标机器上该路径根本不存在，导入时 `pnpm add link:/...` 必然失败，插件被静默丢失。
- * 本机实例：`web` profile 的 `"dsh-config-manager": "link:D:/Projects/personal/dsh-config-manager"`。
+ * 本机实例：`web` profile 的 `"dsh-sync-lite": "link:D:/Projects/personal/dsh-sync-lite"`。
  *
  * 解法（issue #57 起分两条路径）：① spec 指向**目录** → 执行 `npm pack` 产出 tarball；
  * ② spec 指向**已打包的 .tgz 文件** → 该文件本身就是 `npm pack` 的产物，直接读取收编

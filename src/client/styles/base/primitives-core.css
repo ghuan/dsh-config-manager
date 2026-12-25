@@ -236,7 +236,7 @@
 }
 
 /* —— Select 的 portal 变体（相对弹层容器绝对定位） ——
-   挂载点 = 弹窗内：弹窗卡片（Modal.tsx 的 data-cm-dialog）；否则：插件根容器 #dsh-config-manager-root。
+   挂载点 = 弹窗内：弹窗卡片（Modal.tsx 的 data-cm-dialog）；否则：插件根容器 #dsh-sync-lite-root。
    为什么弹窗内**必须**进卡片（2026-10-04 用户反馈「位置偏移 / 选项点不动」，radix 源码实证）：
    ① @radix-ui/react-dismissable-layer 在弹窗打开时执行 `body.style.pointerEvents = "none"`，
       只给自己那一层（Dialog.Content）写回 `auto` —— 挂在卡片外的菜单会继承 none，

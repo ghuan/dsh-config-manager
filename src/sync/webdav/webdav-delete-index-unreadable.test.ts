@@ -5,7 +5,7 @@
  *   把 index.json 覆盖成 []（其余快照从列表整体消失），并让 gcBlobStore 以空引用集回收，
  *   删掉仍被其它快照引用的会话 blob（不可恢复）。
  *   → 索引读不出来必须**中止删除**，绝不重写 index.json、绝不触发 blob GC。
- * sync-F3（P1）：blob 仓 URL 此前多一个斜杠（…/dsh-config-manager//blobs/…），与
+ * sync-F3（P1）：blob 仓 URL 此前多一个斜杠（…/dsh-sync-lite//blobs/…），与
  *   docs/contracts/sync-channel-v1.md §3 的 \`<col>/blobs/<sha256>\` 及其它通道不一致。
  */
 import test from 'node:test';
@@ -15,7 +15,7 @@ import { WebDavTransport } from './webdav-transport.ts';
 import type { WebDavRequestFn, WebDavResponse } from './webdav-transport.ts';
 import type { SyncSnapshot, SyncSnapshotMeta } from '../transport.ts';
 
-const COL = 'https://dav.example.com/dav/dsh-config-manager';
+const COL = 'https://dav.example.com/dav/dsh-sync-lite';
 const OLD_BLOB_MS = Date.now() - 11 * 60 * 1000; // 早于 10 分钟 GC 保护窗
 const BLOB_HASH = 'a'.repeat(64);
 
@@ -137,7 +137,7 @@ test('sync-F3：blob 仓 URL 不得含空路径段（<col>/blobs/…，与 docs/
   const blobUrls = urls.filter((u) => u.includes('blobs'));
   assert.ok(blobUrls.length > 0, '含 sessions 的上传必须走 blob 仓');
   const withEmptySegment = blobUrls.filter((u) => u.replace(/^https?:\/\/[^/]+/, '').includes('//'));
-  assert.deepEqual(withEmptySegment, [], 'blob URL 不得含空路径段（此前 …/dsh-config-manager//blobs/…）');
+  assert.deepEqual(withEmptySegment, [], 'blob URL 不得含空路径段（此前 …/dsh-sync-lite//blobs/…）');
   assert.ok(blobUrls.includes(COL + '/blobs-index.json'), 'blob 索引 URL 必须是 <col>/blobs-index.json');
   assert.ok(blobUrls.some((u) => u.startsWith(COL + '/blobs/')), 'blob 对象 URL 必须是 <col>/blobs/<sha256>');
 });

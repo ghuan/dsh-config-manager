@@ -25,7 +25,7 @@ class MemTombstoneFs implements TombstoneFs {
   }
 }
 
-const DATA_DIR = '/home/alice/dsh-config-manager';
+const DATA_DIR = '/home/alice/dsh-sync-lite';
 
 function ts(kind: Tombstone['kind'], id: string, deletedAt = '2026-08-20T00:00:00.000Z'): Tombstone {
   return { kind, id, deletedAt };

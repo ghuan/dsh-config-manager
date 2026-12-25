@@ -700,7 +700,7 @@ test('workdirDetail —— 自检失败给原因（不是伪造事实），成�
  * 2026-12-12 SYNC-DIAG-01：把诊断粒度并进同一个 `workdirDetail`（**不建第二个平行模块**）。
  * 钉住：八类 stage 互斥、缺哪项列哪项、出口只指既有入口、两种「读不出」各有自己的键。
  */
-const WD_PATH = 'D:\\Projects\\personal\\dsh-config-manager\\.data\\sync-workdir'
+const WD_PATH = 'D:\\Projects\\personal\\dsh-sync-lite\\.data\\sync-workdir'
 const WD_ORIGIN = 'https://github.com/acme/cfg.git'
 
 const workdirDetailCases: [Parameters<typeof workdirDetail>[0], string][] = [

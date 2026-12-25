@@ -1,5 +1,5 @@
 /**
- * `GET /api/dsh-config-manager/foreign-sources` 的行为护栏（t22）。
+ * `GET /api/dsh-sync-lite/foreign-sources` 的行为护栏（t22）。
  *
  * 为什么单独一条测试：这条路由是 GUI 里「本机装了哪几个外部 agent」的唯一数据源，
  * 它的失败模式是**静默的**——少一条来源、回传绝对路径、把 projectDir 丢掉，界面上都看不出来。
@@ -105,7 +105,7 @@ async function callRoute(url: string): Promise<{ status: number; body: ForeignSo
 }
 
 test('foreign-sources：30 条来源的检测结果齐全、冲突策略可见、绝不回传绝对路径', async () => {
-  const { status, body, raw } = await callRoute('/api/dsh-config-manager/foreign-sources');
+  const { status, body, raw } = await callRoute('/api/dsh-sync-lite/foreign-sources');
   assert.equal(status, 200);
   assert.equal(body.conflictPolicy, 'skip-no-overwrite');
   assert.equal(body.projectScoped, false, '未显式给 projectDir 时绝不猜「项目 = 宿主 cwd」');
@@ -133,7 +133,7 @@ test('foreign-sources：30 条来源的检测结果齐全、冲突策略可见�
 test('foreign-sources：?projectDir= 被真正传给来源（项目级真值位置进入检测面）', async () => {
   const project = path.join(import.meta.dirname, '..', 'foreign', 'fixtures', 'cursor', 'basic', 'project');
   const { status, body } = await callRoute(
-    '/api/dsh-config-manager/foreign-sources?projectDir=' + encodeURIComponent(project),
+    '/api/dsh-sync-lite/foreign-sources?projectDir=' + encodeURIComponent(project),
   );
   assert.equal(status, 200);
   assert.equal(body.projectScoped, true, '显式给了 projectDir 必须如实标注');
@@ -232,7 +232,7 @@ function fakePost(url: string, payload: unknown): IncomingMessage {
 /** 取本组的 foreign-import 路由。 */
 function importRoute(env: Record<string, unknown>) {
   const routes = foreignRoutes(env as never)
-  const route = routes.find((r) => r.path === '/api/dsh-config-manager/foreign-import')
+  const route = routes.find((r) => r.path === '/api/dsh-sync-lite/foreign-import')
   assert.ok(route !== undefined, '必须存在 POST /foreign-import（否则 GUI 拿不到 zipPath）')
   assert.notEqual(routeSpecOf(route), undefined, '必须经 kit 的 endpoint() 声明（不得裸注册）')
   return route
@@ -258,7 +258,7 @@ async function callImport(
   }
   try {
     const res = fakeResponse()
-    await importRoute(env).handler(fakePost('/api/dsh-config-manager/foreign-import', payload), res.res)
+    await importRoute(env).handler(fakePost('/api/dsh-sync-lite/foreign-import', payload), res.res)
     return { status: res.status, body: JSON.parse(res.body) as ForeignImportBody, raw: res.body }
   } finally {
     if (prevProfile === undefined) delete process.env['USERPROFILE']
@@ -290,7 +290,7 @@ test('GET 与 POST 对同一来源必须给同一结论（缺陷 1 的另一面�
   try {
     // GET：检测面
     const getRes = fakeResponse()
-    await foreignRoutes(env2 as never)[0]!.handler(fakeRequest('/api/dsh-config-manager/foreign-sources'), getRes.res)
+    await foreignRoutes(env2 as never)[0]!.handler(fakeRequest('/api/dsh-sync-lite/foreign-sources'), getRes.res)
     const detected = (JSON.parse(getRes.body) as { sources: { id: string; found: boolean }[] })
       .sources.find((s) => s.id === 'hermes')
     assert.equal(detected?.found, true, 'GET 必须检测到受控 userHome 下的 Hermes')

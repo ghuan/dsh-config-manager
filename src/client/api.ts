@@ -1,24 +1,28 @@
 /**
- * Config Manager 浏览器半 —— `/api/dsh-config-manager/*` 的类型化 fetch 封装。
+ * Config Manager 浏览器半 —— `/api/dsh-sync-lite/*` 的类型化 fetch 封装。
  *
  * 设计对齐 dsh-ssh 的 `src/client/api.ts` 范式（同源 fetch、readJson、query helper），
  * 但方法签名直接实现 `src/ui/types.ts` 的 `ExportPort` / `ImportPort` 端口契约：
  * 客户端控制器（ExportFlow / ImportWizard）把本类实例当作 port 注入即可，
  * 无需任何额外适配层 —— 这是「直接绑定 src/ui，不重复实现」的关键。
  *
- * 端点契约（Host 半 `src/index.ts` 按此实现，见 docs/plans/2026-11-08-client-dependencies/client-dependencies.md 的接口说明）：
+ * dsh-sync-lite 瘦身版端点契约（Host 半 `src/index.ts` + `src/routes/import.ts` 按此实现）：
  * ```
- * GET  /api/dsh-config-manager/status             → ServiceStatus        （健康/版本检查）
- * POST /api/dsh-config-manager/export             → ExportResponse       （body: ExportOptions；响应含 runId）
- * GET  /api/dsh-config-manager/download?path=…    → 文件流（content-disposition 文件名）
- * POST /api/dsh-config-manager/upload?name=…      → UploadResponse       （body: 原始字节）
- * POST /api/dsh-config-manager/analyze            → ImportAnalysis       （body: { zipPath }）
- * POST /api/dsh-config-manager/plan               → ImportPlan           （body: { zipPath, decisions }）
- * POST /api/dsh-config-manager/execute            → ImportResult         （body: { zipPath, plan, opts }；响应含 runId）
- * GET  /api/dsh-config-manager/progress?runId=…   → RunState             （run 实时状态：轮询/刷新恢复）
- * GET  /api/dsh-config-manager/runs               → RunState[]           （活跃 run 列表）
- * GET  /api/dsh-config-manager/backup-files       → { files: BackupFileMeta[] }（exports 备份文件列表）
- * POST /api/dsh-config-manager/backup-files/delete → { removed }          （body: { name }）
+ * GET  /api/dsh-sync-lite/status             → ServiceStatus        （健康/版本检查）
+ * POST /api/dsh-sync-lite/export             → ExportResponse       （body: ExportOptions；响应含 runId）
+ * POST /api/dsh-sync-lite/export-preview     → ExportPreviewResponse（只读清单，零写入）
+ * GET  /api/dsh-sync-lite/download?path=…    → 文件流（content-disposition 文件名）
+ * POST /api/dsh-sync-lite/upload?name=…      → UploadResponse       （body: 原始字节）
+ * POST /api/dsh-sync-lite/analyze            → ImportAnalysis       （body: { zipPath }）
+ * POST /api/dsh-sync-lite/plan               → ImportPlan           （body: { zipPath, decisions }）
+ * POST /api/dsh-sync-lite/execute            → ImportResult         （body: { zipPath, plan, opts }；响应含 runId）
+ * POST /api/dsh-sync-lite/execute/skip       → { skipped }          （跳过当前计划项）
+ * POST /api/dsh-sync-lite/decrypt-archive    → DecryptArchiveResponse
+ * GET  /api/dsh-sync-lite/progress?runId=…   → RunState             （run 实时状态：轮询/刷新恢复）
+ * GET  /api/dsh-sync-lite/runs               → RunState[]           （活跃 run 列表；?scope=recent 含刚结束）
+ * POST /api/dsh-sync-lite/runs/cancel        → { requested }
+ * POST /api/dsh-sync-lite/runs/cancel/decision → { accepted }
+ * GET  /api/dsh-sync-lite/path-browse        → BrowseResult（POST 形态 = 原生目录选择器）
  * ```
  * 安全约束：
  *  - 所有响应/错误文本在进入 UI 前经 `redact()`（见 common/ErrorBanner.tsx）；
@@ -30,25 +34,11 @@ import type { ImportAnalysisPortResult } from '../core/executable-entries.ts';
 import type { ImportAnalysis, ImportDecisions, ImportPlan, ImportResult } from '../core/types.ts';
 import type { DataDirHint, ExportOptions, ExportReport, ExportUnit } from '../core/types.ts';
 import type { IdentityMigrationPreview } from '../core/selection-model.ts';
-import type { RestorePlan, RestoreReport, SnapshotMeta } from '../core/restore.ts';
-import type { RestoreChangeSummary, SnapshotFileDiff } from '../core/snapshot-diff.ts';
-import type { DshProfileCopyResult, DshProfileDetail, DshProfileLaunchResult, DshProfileMeta, DshProfileRunningView, DshProfilesSnapshot, DshProfileStopOutcome } from '../profiles/dsh-profile-shared.ts';
-
 import type { RunState } from '../core/run-registry.ts';
-import type { ConsultReport } from '../core/migration-consult.ts';
 import type { Manifest, SectionId } from '../schema/types.ts';
-import type { BackupScheduleStatus, BackupRunResult, BackupScheduleDraft } from '../ui/backup-schedule.ts';
-import type { BackupFileMeta } from '../sync/backup-files.ts';
-import type { CoverageAuditRequest, CoverageAuditResponse, DiskUsageCleanupResult, PluginUpdateApplyResult, PluginUpdateCheckResult } from '../ui/types.ts';
-import type { SessionExportProbe } from './recovery/session-export-view.ts';
-import type { ForeignSkip } from '../foreign/types.ts';
-import type { ForeignSourcesResponse as ForeignSourcesViewInput } from '../ui/foreign-view.ts';
-import type { DiskUsageReport } from '../core/disk-usage.ts';
 import type { BrowseResult } from '../core/path-browse.ts';
 import type { NativePickResult } from '../core/native-path-picker.ts';
 import type { UiT } from '../ui/i18n.ts';
-import type { SyncPushBody } from '../ui/sync-settings-view.ts';
-import type { DiskDeleteApplyResponse, DiskDeleteAreaId, DiskDeletePreviewResponse } from '../ui/environment/space-delete-view.ts';
 import { failedSectionsFromResponse } from '../ui/export-flow.ts';
 import type { SessionFormatDisposition } from '../ui/session-format-disposition.ts';
 import { CONFIG_MANAGER_API } from './common/infra/routes.ts';
@@ -58,7 +48,6 @@ import {
   LONG_REQUEST_TIMEOUT_MS,
   openStream,
   postJson,
-  requestJson,
   uploadBinary,
   type RequestOptions,
   type StreamHandle,
@@ -86,42 +75,6 @@ export interface ServiceStatus {
   bundles?: string[];
 }
 
-/**
- * 外部 agent 来源发现响应（`GET /foreign-sources`）。
- *
- * 复用 `src/ui/foreign-view.ts` 的输入类型 —— 响应形状的**唯一权威**在那边（视图模型只读它）。
- * 路径刻意在本文件重导出，避免组件同时 import 两处（同 `UploadResponse` 的做法）。
- */
-export type ForeignSourcesResponse = ForeignSourcesViewInput
-
-/**
- * 外部来源 → bundle 的响应（`POST /foreign-import`）。
- *
- * `zipPath`：受控临时目录里的标准 bundle v1 ZIP，直接喂给既有导入向导的 `analyzeImport`。
- * `skipped` / `credentialRefs` **绝不含凭据值**（值在转换层已被剥离）。
- */
-export interface ForeignImportResponse {
-  zipPath: string
-  name: string
-  /** 来源 id（六来源之一） */
-  source: string
-  /** 来源显示名的字典键（如 foreign.source.hermes） */
-  labelKey: string
-  /** 产物字节数（读不到时为 0，界面按「未知」处理） */
-  sizeBytes: number
-  /** 本次产出包内的分区（空分区不会被写入，也不出现在这里） */
-  sections: SectionId[]
-  /** 各分区的条目计数（机器可读；键形如 `mcp.servers`） */
-  counts: Record<string, number>
-  /** 未迁移项（只有机器码 + 位置名 + 条数） */
-  skipped: ForeignSkip[]
-  /** 凭据**引用名**（形如 `mcp:gitnexus:GITHUB_TOKEN`）；导入后由用户补录值 */
-  credentialRefs: string[]
-  /** 检测到的本机位置（相对 home；绝不回传绝对路径） */
-  detectedPaths: string[]
-  /** 冲突策略（用户决策：同 id 不覆盖、跳过并报码） */
-  conflictPolicy: string
-}
 /** export 端点响应（对齐 ExportFlow 的 ExportRunResult 前半部分；runId 为 m1 run 注册表标识） */
 export interface ExportResponse {
   zipPath: string;
@@ -225,68 +178,6 @@ export interface DecryptArchiveResponse {
   refs: string[];
 }
 
-/** restore 端点响应：dryRun=true 返回 plan；执行返回 report（与 CLI 一致的诚实报告）。
- *  runId 仅真实执行时存在（宿主 RunRegistry 登记；/runs + /progress 刷新恢复用）。 */
-export interface RestoreResponse {
-  dryRun: boolean;
-  plan?: RestorePlan;
-  report?: RestoreReport;
-  runId?: string;
-  /** git 风格预览：逐动作的变更状态 + 行数统计（dryRun=true 时由宿主附带；旧宿主不返回） */
-  changeSummary?: RestoreChangeSummary;
-  /** 恢复计划指纹（dryRun=true 时由宿主附带；执行时回传以发现「确认后磁盘又变了」；旧宿主不返回） */
-  planFingerprint?: string;
-}
-
-/** Star 引导弹窗状态（GET /star-prompt；纯偏好，无 secret） */
-export interface StarPromptStatus {
-  ok: boolean;
-  /** 引导用户点 Star 的 GitHub 仓库地址（Host 提供，硬编码常量） */
-  repoUrl: string;
-  /** 首次进入页面时间（ms 时间戳）；undefined = 尚未进入过页面 */
-  firstSeenAt?: number;
-  /** 用户点过「不再提示」 */
-  dismissed: boolean;
-  /** 用户点过「去点 Star」（方案 A：引导完成） */
-  clicked: boolean;
-}
-
-/** Star 引导弹窗状态的局部更新补丁（POST /star-prompt；全部可选） */
-export interface StarPromptPatch {
-  firstSeenAt?: number;
-  dismissed?: boolean;
-  clicked?: boolean;
-}
-
-/** POST /star-prompt 响应（更新后的最新状态） */
-export interface StarPromptSaveResponse {
-  ok: boolean;
-  firstSeenAt?: number;
-  dismissed: boolean;
-  clicked: boolean;
-}
-
-/** 更新内容弹窗状态（GET /release-notes-prompt） */
-export interface ReleaseNotesPromptStatus {
-  ok: boolean;
-  lastSeenVersion?: string;
-  dismissed: boolean;
-  currentVersion?: string;
-}
-
-/** 更新内容弹窗状态局部更新补丁（POST /release-notes-prompt） */
-export interface ReleaseNotesPromptPatch {
-  lastSeenVersion?: string;
-  dismissed?: boolean;
-}
-
-/** POST /release-notes-prompt 响应 */
-export interface ReleaseNotesPromptSaveResponse {
-  ok: boolean;
-  lastSeenVersion?: string;
-  dismissed: boolean;
-}
-
 /**
  * 路由族常量与请求封装的**唯一来源**都在 `common/` 下（W4 收敛）：
  *  - 路由常量 → `common/routes.ts`；
@@ -299,8 +190,6 @@ export { ConfigManagerApiError } from './common/infra/http.ts';
 /** 长操作请求选项（15 分钟 = LONG_REQUEST_TIMEOUT_MS；超时文案走默认键 `error.requestTimeout`，导出族另有专属键）。 */
 const LONG_OPTS: RequestOptions = { timeoutMs: LONG_REQUEST_TIMEOUT_MS };
 
-/** 插件自更新请求的超时：宿主侧安装上限 15 分钟，客户端留出余量（16 分钟）避免误报「请求超时」。 */
-const SELF_UPDATE_OPTS: RequestOptions = { timeoutMs: 16 * 60 * 1000 };
 /** 原生目录选择器：宿主侧 10 分钟上限，这里留出传输余量。 */
 const NATIVE_PICK_OPTS: RequestOptions = { timeoutMs: 11 * 60 * 1000 };
 
@@ -388,14 +277,7 @@ export class ConfigManagerApi {
     return getJson<ServiceStatus>(CONFIG_MANAGER_API.status, this.t);
   }
 
-  // ------------------------------------------------------------- star-prompt
-  /** Star 引导弹窗状态（进入页面时判定是否展示 / 是否补记首次使用时间）。 */
-  async starPromptStatus(): Promise<StarPromptStatus> {
-    return getJson<StarPromptStatus>(CONFIG_MANAGER_API.starPrompt, this.t);
-  }
-
   // ------------------------------------------------------- export-preview
-  /** P2-⑫：导出前只读预览（不落盘 ZIP）——「将打包 X 分区 / Y 条目 / 约 Z 大小」。 */
   /**
    * 只读清单（不落盘 ZIP）：分区 + 可勾选单元 + 估算大小。
    * `only` 缺省 = 推荐分区；内容选择器按「已勾选分区」与「展开/勾选某分区」分批调用，
@@ -409,30 +291,6 @@ export class ConfigManagerApi {
       body.persistedSelections = persistedSelections;
     }
     return postJson<ExportPreviewResponse>(CONFIG_MANAGER_API.exportPreview, body, this.t, LONG_OPTS);
-  }
-
-  /** 保存 Star 引导弹窗状态（局部更新：firstSeenAt / dismissed / clicked）。
-   * 纯偏好无 secret；失败由调用方静默降级（本次不弹/不记，下次再判）。 */
-  async saveStarPrompt(patch: StarPromptPatch): Promise<StarPromptSaveResponse> {
-    const body: StarPromptPatch = {};
-    if (patch.firstSeenAt !== undefined) body.firstSeenAt = patch.firstSeenAt;
-    if (patch.dismissed === true) body.dismissed = true;
-    if (patch.clicked === true) body.clicked = true;
-    return postJson<StarPromptSaveResponse>(CONFIG_MANAGER_API.starPrompt, body, this.t);
-  }
-
-  // ------------------------------------------------------------- release-notes-prompt
-  /** 更新内容弹窗状态（进入页面时判定是否展示 / 是否已永不提示）。 */
-  async releaseNotesPromptStatus(): Promise<ReleaseNotesPromptStatus> {
-    return getJson<ReleaseNotesPromptStatus>(CONFIG_MANAGER_API.releaseNotesPrompt, this.t);
-  }
-
-  /** 保存更新内容弹窗状态（局部更新：lastSeenVersion / dismissed）。 */
-  async saveReleaseNotesPrompt(patch: ReleaseNotesPromptPatch): Promise<ReleaseNotesPromptSaveResponse> {
-    const body: ReleaseNotesPromptPatch = {};
-    if (patch.lastSeenVersion !== undefined) body.lastSeenVersion = patch.lastSeenVersion;
-    if (patch.dismissed === true) body.dismissed = true;
-    return postJson<ReleaseNotesPromptSaveResponse>(CONFIG_MANAGER_API.releaseNotesPrompt, body, this.t);
   }
 
   // ------------------------------------------------------------- export
@@ -720,350 +578,6 @@ export class ConfigManagerApi {
   /** 运行中心：把「回滚 / 保留已应用项」的选择回传给停在安全点的引擎。 */
   async decideRunCancel(runId: string, decision: 'rollback' | 'keep'): Promise<{ accepted: boolean }> {
     return postJson<{ accepted: boolean }>(CONFIG_MANAGER_API.runsCancelDecision, { runId, decision }, this.t, LONG_OPTS);
-  }
-
-  // ------------------------------------------------------- 快照恢复（M4）
-  /** 列出全部快照元信息（createdAt 倒序；含 status/条目数/宿主文件数/插件数） */
-  async snapshots(): Promise<SnapshotMeta[]> {
-    return (await this.snapshotsDetailed()).snapshots;
-  }
-
-  /**
-   * 同 `snapshots()`，但把「快照目录读不出来」的事实一并带回（宿主 out.unreadable 透传）。
-   * 为什么需要：读不出来与「没有快照」必须分清 —— 只拿数组会让界面把 EACCES 渲染成空列表。
-   */
-  async snapshotsDetailed(): Promise<{ snapshots: SnapshotMeta[]; unreadable: string | null }> {
-    const body = await getJson<{ snapshots: SnapshotMeta[]; unreadable?: string | null }>(CONFIG_MANAGER_API.snapshots, this.t);
-    return { snapshots: body.snapshots, unreadable: body.unreadable ?? null };
-  }
-
-  /** 快照恢复：dryRun=true 只取动作计划（零写入）；false 执行并返回诚实报告 */
-  async restoreSnapshot(snapshotId: string, dryRun: boolean, planFingerprint?: string): Promise<RestoreResponse> {
-    // planFingerprint 只在**执行**时回传（预览时没有意义）；缺省不下发 = 旧宿主/旧调用点行为不变。
-    const body = planFingerprint !== undefined ? { snapshotId, dryRun, planFingerprint } : { snapshotId, dryRun };
-    return postJson<RestoreResponse>(CONFIG_MANAGER_API.restore, body, this.t, LONG_OPTS);
-  }
-
-  /**
-   * git 风格恢复预览：单个文件的逐行差异（只读，零写入）。
-   * before = 当前磁盘文件 / after = 快照 blob；越界 / 二进制 / 超限经响应里的 reason 表达。
-   */
-  async snapshotFileDiff(payload: {
-    snapshotId: string;
-    kind: SnapshotFileDiff['kind'];
-    target?: string;
-    blobPath?: string;
-  }): Promise<SnapshotFileDiff> {
-    const body = await postJson<{ diff: SnapshotFileDiff }>(CONFIG_MANAGER_API.snapshotFileDiff, payload, this.t);
-    return body.diff;
-  }
-
-  /** P1-⑧：手动删除单个快照（危险操作：该导入前回滚点不可恢复；`removed` 为是否实际删除）。 */
-  async deleteSnapshot(snapshotId: string): Promise<{ removed: boolean }> {
-    return postJson<{ ok: boolean; removed: boolean }>(CONFIG_MANAGER_API.snapshotDelete, { snapshotId }, this.t);
-  }
-
-  // ------------------------------------------------- 档案（DSH 自带 profile）
-  /** 列出 DSH profile：列表 + 当前运行 + 在跑的实例（台账 ∪ 心跳）+ 起步模板。 */
-  async profilesList(): Promise<DshProfilesSnapshot> {
-    return getJson<DshProfilesSnapshot & { ok: boolean }>(CONFIG_MANAGER_API.profiles, this.t);
-  }
-
-  /** 单个档案详情（package.json / cordis.patch.yml 原文；大文件原文截断为 null）。 */
-  async profileDetail(name: string): Promise<DshProfileDetail> {
-    const body = await getJson<{ ok: boolean; profile: DshProfileDetail }>(
-      `${CONFIG_MANAGER_API.profilesDetail}?name=${encodeURIComponent(name)}`,
-      this.t,
-    );
-    return body.profile;
-  }
-
-  /** 新建档案（在 $DSH_HOME/profiles/<name> 写标准 profile 三件套；template = base/web/headless/sdk/…）。 */
-  async profileCreate(name: string, template: string): Promise<DshProfileMeta> {
-    const body = await postJson<{ ok: boolean; profile: DshProfileMeta }>(CONFIG_MANAGER_API.profilesCreate, { name, template }, this.t);
-    return body.profile;
-  }
-
-  /**
-   * 复制档案：整份拷贝成新档案（package.json 的 name 跟随改写）。
-   * includeNodeModules 缺省 true —— 副本立刻可用，但 285 MB 级档案实测要三十秒上下（走长操作档位）；
-   * 传 false 只拷清单与 patch（秒级），回执 copy.warnings 会带 depsNotInstalled，调用方必须如实展示。
-   */
-  async profileCopy(name: string, newName: string, opts: { includeNodeModules?: boolean } = {}): Promise<{ profile: DshProfileMeta; copy: DshProfileCopyResult }> {
-    const body = await postJson<{ ok: boolean; profile: DshProfileMeta; copy: DshProfileCopyResult }>(
-      CONFIG_MANAGER_API.profilesCopy,
-      { name, newName, includeNodeModules: opts.includeNodeModules !== false },
-      this.t,
-      LONG_OPTS,
-    );
-    return { profile: body.profile, copy: body.copy };
-  }
-
-  /** 重命名档案（目录级移动；当前运行中的档案被 host 拒绝）。 */
-  async profileRename(name: string, newName: string): Promise<DshProfileMeta> {
-    const body = await postJson<{ ok: boolean; profile: DshProfileMeta }>(CONFIG_MANAGER_API.profilesRename, { name, newName }, this.t);
-    return body.profile;
-  }
-
-  /** 物理删除档案目录（不可恢复；当前运行中的档案需显式 allowCurrent=true）。 */
-  async profileDelete(name: string, opts: { allowCurrent?: boolean } = {}): Promise<void> {
-    await postJson<{ ok: boolean }>(
-      CONFIG_MANAGER_API.profilesDelete,
-      { name, allowCurrent: opts.allowCurrent === true },
-      this.t,
-    );
-  }
-
-  /**
-   * 停掉该档案的实例：本插件启动的走台账，**别处/手动启动的**走心跳（同样按 pid 停）。
-   * 返回停止后的运行中实例列表 —— UI 据此把该行按钮换回「启动」。
-   */
-  async profileStop(name: string): Promise<{ result: DshProfileStopOutcome; running: DshProfileRunningView[] }> {
-    const body = await postJson<{ ok: boolean; stopped: { result: DshProfileStopOutcome }; running: DshProfileRunningView[] }>(
-      CONFIG_MANAGER_API.profilesStop, { name }, this.t, LONG_OPTS,
-    );
-    return { result: body.stopped.result, running: body.running ?? [] };
-  }
-
-  /**
-   * 用该档案启动一个**独立 DSH 实例**（"切换档案"真正可用的形态；DSH 没有默认 profile 状态）。
-   * 只支持 web 形态档案；host 要等子进程起来（最长 20s 探活）→ 长操作档位。
-   * 同时返回启动后的 running 列表：UI 立刻把该行按钮换成「停止」，不必再 GET 一次。
-   */
-  async profileLaunch(name: string): Promise<{ launch: DshProfileLaunchResult; running: DshProfileRunningView[] }> {
-    const body = await postJson<{ ok: boolean; launch: DshProfileLaunchResult; running: DshProfileRunningView[] }>(CONFIG_MANAGER_API.profilesLaunch, { name }, this.t, LONG_OPTS);
-    return { launch: body.launch, running: body.running ?? [] };
-  }
-
-  // ------------------------------------------------- 定时全量备份（快照 tab）
-  /** 读取定时备份配置（enabled / interval / 上次运行状态；无敏感字段）。 */
-  async backupSchedule(): Promise<BackupScheduleStatus> {
-    const body = await getJson<{ schedule: BackupScheduleStatus }>(CONFIG_MANAGER_API.backupSchedule, this.t);
-    return body.schedule;
-  }
-
-  /** 保存定时备份设置（enabled + interval）；Host 校验后原子写 + 重排调度器。 */
-  async saveBackupSchedule(draft: BackupScheduleDraft): Promise<BackupScheduleStatus> {
-    const body = await requestJson<{ schedule: BackupScheduleStatus }>(
-      CONFIG_MANAGER_API.backupSchedule,
-      { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) },
-      this.t,
-    );
-    return body.schedule;
-  }
-
-  /** 立即执行一次全量备份（复用调度器 runOnce，防重；返回执行结果 + 最新配置）。 */
-  async runBackupNow(): Promise<{ run: BackupRunResult; schedule: BackupScheduleStatus }> {
-    // 立即全量备份可能跑数分钟：长操作档位。
-    return postJson<{ run: BackupRunResult; schedule: BackupScheduleStatus }>(CONFIG_MANAGER_API.backupScheduleRun, {}, this.t, LONG_OPTS);
-  }
-
-  // ------------------------------------------------- 备份文件管理（快照 tab）
-  /** 列出导出目录（exports/*.zip）下的全部备份文件（时间倒序；含来源 auto/manual）。 */
-  async listBackupFiles(): Promise<BackupFileMeta[]> {
-    const body = await getJson<{ ok: boolean; files: BackupFileMeta[] }>(CONFIG_MANAGER_API.backupFiles, this.t);
-    return body.files;
-  }
-
-  /** 删除一个备份文件（危险操作：不可恢复；仅限 exports 目录内 .zip）。 */
-  async deleteBackupFile(name: string): Promise<{ removed: boolean }> {
-    return postJson<{ ok: boolean; removed: boolean }>(CONFIG_MANAGER_API.backupFilesDelete, { name }, this.t);
-  }
-
-  // ------------------------------------------------- 磁盘占用体检（快照 tab）
-  /**
-   * 磁盘占用体检（只读）：按子区回传字节/文件数 + 各保留期的「已到期」量。
-   *
-   * `fresh=false`（缺省）走宿主缓存：命中即回；过期时宿主**先回旧值**再后台续扫。
-   * 卡头「刷新」传 true —— 用户明确要现在的数字，宿主必须重扫（整树遍历约 1.4 s 起）。
-   */
-  async getDiskUsage(fresh = false): Promise<DiskUsageReport> {
-    const url = fresh ? `${CONFIG_MANAGER_API.diskUsage}?fresh=1` : CONFIG_MANAGER_API.diskUsage;
-    const body = await getJson<{ ok: boolean; report: DiskUsageReport }>(url, this.t);
-    return body.report;
-  }
-
-  /**
-   * 统一「占用与删除」页：按区整块删除的**只读预览**（`POST /disk-usage/delete { action:'preview', areas }`）。
-   * 仅允许宿主白名单里的 14 个区域 id；返回 planId + 逐项字节/文件数，零写入。
-   */
-  async previewDiskUsageDelete(areas: DiskDeleteAreaId[]): Promise<DiskDeletePreviewResponse> {
-    return postJson<DiskDeletePreviewResponse>(
-      CONFIG_MANAGER_API.diskUsageDelete,
-      { action: 'preview', areas },
-      this.t,
-    );
-  }
-
-  /**
-   * 统一「占用与删除」页：按区整块删除的**执行**（`POST /disk-usage/delete { action:'apply', planId }`）。
-   * 必须带 preview 的 planId；盘面变化 → 409 `{ error: 'plan-changed' }`（零删除）；逐项失败不回收成功项。
-   */
-  async applyDiskUsageDelete(planId: string): Promise<DiskDeleteApplyResponse> {
-    return postJson<DiskDeleteApplyResponse>(
-      CONFIG_MANAGER_API.diskUsageDelete,
-      { action: 'apply', planId },
-      this.t,
-      { timeoutMs: LONG_REQUEST_TIMEOUT_MS },
-    );
-  }
-
-  /**
-   * 手动清理缓存与暂存（走 mutation gate）。
-   * 缺省只清可重建区（tmp + 市场缓存/工作副本）；`categories` 可加入 'expired-exports'
-   * 只删**已超保留期**的导出产物。snapshots / sync 永不在候选集内。
-   */
-  async cleanupDiskUsage(categories: Array<'tmp' | 'expired-exports'>): Promise<DiskUsageCleanupResult> {
-    return postJson<DiskUsageCleanupResult>(CONFIG_MANAGER_API.diskUsageCleanup, { categories }, this.t);
-  }
-
-  // ------------------------------------------------- 覆盖面体检（S7）
-  /**
-   * CoverageAuditPort.runCoverageAudit：跑一次覆盖面体检（`POST /coverage-audit`）。
-   *
-   * 与 `/disk-usage` 同属**只读**体检：宿主侧 `core/coverage-audit.ts` 的 `AuditFs` 没有写入口，
-   * 这份报告永远不会修改任何文件。分页参数进 body（`offset`/`limit`）—— 条目可能上万条，
-   * 首页只回摘要 + 前 `limit` 条（§3b/§3d）；续页由调用方带新 offset 再来一次，
-   * 视图模型（`src/ui/coverage-audit-view.ts`）只计算「该请求哪一段」，自己不发请求。
-   *
-   * 业务失败（体检跑不完 / 报告不合法）以 `{ ok: false, code }` 回传而不是抛异常：
-   * 那是「这次体检没得出可信结论」这一正常结果，界面要显示原因而不是错误横幅。
-   * 传输层失败（断网 / 非 2xx）仍走 `postJson` → `ConfigManagerApiError` → `toActionableError`。
-   */
-  async runCoverageAudit(params: CoverageAuditRequest = {}): Promise<CoverageAuditResponse> {
-    return postJson<CoverageAuditResponse>(
-      CONFIG_MANAGER_API.coverageAudit,
-      {
-        ...(params.offset !== undefined ? { offset: params.offset } : {}),
-        ...(params.limit !== undefined ? { limit: params.limit } : {}),
-        // 缺省不传：宿主的「缓存 + 过期后台续扫」就是靠这个分支生效的
-        ...(params.fresh === true ? { fresh: true } : {}),
-      },
-      this.t,
-      LONG_OPTS,
-    );
-  }
-
-  // ------------------------------------------------- 插件版本更新检查（关于 tab）
-  /**
-   * 只读检查 npm 上是否有新版本（GET /update-check）。
-   *
-   * `force=false`（缺省）命中宿主 10 分钟内的进程内缓存；`force=true` 绕过缓存重新探测
-   * （用户在「关于」页点「重新检查」）。离线 / registry 不可达时返回 `ok:false` + 原因
-   * —— 界面显示可重试提示，不当作错误横幅。
-   */
-  async checkUpdate(force = false): Promise<PluginUpdateCheckResult> {
-    const url = force ? `${CONFIG_MANAGER_API.updateCheck}?force=1` : CONFIG_MANAGER_API.updateCheck;
-    return getJson<PluginUpdateCheckResult>(url, this.t);
-  }
-
-  /**
-   * 执行插件自更新（POST /update-apply）—— **只在用户显式点「立即更新」后**调用。
-   *
-   * 宿主经官方 dsh plugin 通道安装钉住的精确版本（见 core/self-update.ts）；成功后必须
-   * 重启 DSH 才生效。安装可能较慢（慢网络下分钟级），故用独立的长超时档位。
-   */
-  async applyUpdate(version: string): Promise<PluginUpdateApplyResult> {
-    return postJson<PluginUpdateApplyResult>(CONFIG_MANAGER_API.updateApply, { version }, this.t, SELF_UPDATE_OPTS);
-  }
-
-  // ------------------------------------------------- Phase 7 迁移前咨询
-  /** 迁移前咨询（只读健康评分 + 建议）：对 4 种可迁移源生成统一咨询报告。 */
-  async consult(input: SyncPushBody & { type: 'export-zip' | 'local-snapshot' | 'remote-snapshot' | 'profile'; id: string; snapshotId?: string }): Promise<ConsultReport> {
-    // 只读咨询要读备份/快照内容：长操作档位。
-    return postJson<ConsultReport>(CONFIG_MANAGER_API.consult, input, this.t, LONG_OPTS);
-  }
-
-  // ------------------------------------------------- 外部 agent 来源（t17）
-  /**
-   * GET /foreign-sources：六来源的本机检测结果（**只读**，零写入）。
-   *
-   * 未安装是正常状态（found=false），不是错误 —— 界面照常列出全部六条，
-   * 用户才知道「哪些查过了、本机确实没有」。
-   */
-  async foreignSources(opts: { projectDir?: string } = {}): Promise<ForeignSourcesResponse> {
-    const q = opts.projectDir !== undefined && opts.projectDir !== ''
-      ? query({ projectDir: opts.projectDir })
-      : ''
-    return getJson<ForeignSourcesResponse>(CONFIG_MANAGER_API.foreignSources + q, this.t, LONG_OPTS);
-  }
-
-  /**
-   * POST /foreign-import：把本机某个外部 agent 的配置翻译成标准 bundle v1 ZIP，
-   * 落到宿主受控临时目录并返回 zipPath —— 之后**完全复用既有导入向导**
-   * （analyzeImport → createImportPlan → executeImportPlan），不新建第二套向导。
-   *
-   * 为什么必须由宿主产包：转换要读本机文件系统并写 ZIP，浏览器半做不了
-   * （此前该能力只在 CLI 里，GUI 会在「点导入」之后断链）。
-   *
-   * `projectDir`：项目级真值位置（Cursor/Codex 的 <项目>/.cursor/**）。**缺省不传 = 不扫项目级** ——
-   * 宿主进程的 cwd 不是用户的项目，绝不猜。
-   *
-   * 响应**绝不含凭据值**：只有 skipped 机器码与凭据**引用名**（值在转换层已被剥离）。
-   */
-  async foreignImport(source: string, opts: { projectDir?: string } = {}): Promise<ForeignImportResponse> {
-    return postJson<ForeignImportResponse>(
-      CONFIG_MANAGER_API.foreignImport,
-      {
-        source,
-        ...(opts.projectDir !== undefined && opts.projectDir !== '' ? { projectDir: opts.projectDir } : {}),
-      },
-      this.t,
-      LONG_OPTS,
-    );
-  }
-
-  // ------------------------------------------------- F-2 官方 session.export 通道
-  /**
-   * GET /session-export（**只读**）：探测 DSH 官方 session.export 端的可用性。
-   *
-   * 为什么由宿主代探而不是浏览器直接打 DSH：见 src/routes/session-export.ts 的文件头 ——
-   * 该端点挂在带浏览器认证的 `/api` 前缀下，浏览器侧「401 / 404 / 连不上」分不开，
-   * 而「路由没注册」与「持久化后端缺服务」的处理方式**完全不同**（前者保守显示、后者隐藏入口）。
-   *
-   * 返回三态（**绝不二值化**）：`available` 显示 / `unavailable` 禁用并说明原因 / `unknown` 保守显示。
-   */
-  async sessionExportProbe(): Promise<SessionExportProbe> {
-    const body = await getJson<{ ok: boolean } & SessionExportProbe>(CONFIG_MANAGER_API.sessionExport, this.t);
-    return {
-      availability: body.availability,
-      ...(body.reason === undefined ? {} : { reason: body.reason }),
-      status: body.status,
-      path: body.path,
-      checkedAt: body.checkedAt,
-    };
-  }
-
-  /** F-2：原始日志 ZIP 的代理下载地址（探测与下载同一条路由，query 决定形态）。 */
-  sessionExportUrl(sessionId: string, opts: { includeDescendants?: boolean } = {}): string {
-    const descendants = opts.includeDescendants !== false ? 'true' : 'false';
-    return `${CONFIG_MANAGER_API.sessionExport}?sessionId=${encodeURIComponent(sessionId)}&includeDescendants=${descendants}`;
-  }
-
-  /**
-   * F-2：把某条会话的原始日志 ZIP 下载到本机（由 DSH 自己打包，含子会话与附件）。
-   *
-   * 复用**既有**的流式下载链路（openStream + saveDownloaded，与导出产物同一条）：
-   *  - 大 ZIP 不整本驻留内存（流式写优先，不可用时才 Blob 兜底）；
-   *  - 正文阶段是**空闲超时**（每读一块重置）—— 宿主卡死时明确失败而非永久转圈；
-   *  - 失败时把上游（DSH）的状态码与正文如实抛出（代理路由原样透传，见 src/routes/session-export.ts）。
-   *
-   * 为什么走本插件的代理而不是直连 DSH 的 `/api/session.export`：`openStream` 认得本插件的
-   * 错误信封；直连 DSH 时 401/404 只是一次没有解释的失败（而 404 也可能是「拼错路径」）。
-   */
-  async downloadSessionExport(
-    sessionId: string,
-    opts?: DownloadOptions,
-    onProgress?: (received: number, total: number) => void,
-  ): Promise<DownloadResult> {
-    const stream = await openStream(this.sessionExportUrl(sessionId), this.t);
-    try {
-      return await this.saveDownloaded(stream, 'dsh-session-' + sessionId + '.zip', opts, onProgress);
-    } catch (err) {
-      throw stream.mapTimeout(err);
-    } finally {
-      stream.close();
-    }
   }
 
   // ------------------------------------------------- P1-⑦/P2-⑬ 备份内容查看 / 差异对比

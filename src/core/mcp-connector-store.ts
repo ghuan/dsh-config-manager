@@ -29,7 +29,7 @@ export const REDACTED_VALUE = '<REDACTED:REENTER>';
 export const REDACTED_LOCAL_VALUE = '<REDACTED:LOCAL_VALUE>';
 
 /** 本项目导出的连接器块标识（与连接器插件自己的 dsh-mcp-connector.redacted 区分：我们的还带 key/connectorId） */
-export const MCP_CONNECTOR_EXPORT_FORMAT = 'dsh-config-manager.mcp-connector';
+export const MCP_CONNECTOR_EXPORT_FORMAT = 'dsh-sync-lite.mcp-connector';
 export const MCP_CONNECTOR_EXPORT_VERSION = 1;
 
 /** storage domain 里的一条连接记录（只保留本模块用到的字段，其余字段原样透传） */

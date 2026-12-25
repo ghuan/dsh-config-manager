@@ -2,8 +2,8 @@
  * m-webdav-channel：WebDAV 通道（SyncTransport 的 webdav 实现）。
  *
  * 远端布局（单文件 JSON 快照 + 索引）：
- *   <base>/dsh-config-manager/<id>.json   —— 单个快照的完整载荷（SyncSnapshot 序列化）
- *   <base>/dsh-config-manager/index.json  —— 索引（SyncSnapshotMeta 数组，每个 id 一条）
+ *   <base>/dsh-sync-lite/<id>.json   —— 单个快照的完整载荷（SyncSnapshot 序列化）
+ *   <base>/dsh-sync-lite/index.json  —— 索引（SyncSnapshotMeta 数组，每个 id 一条）
  *
  * 设计：
  * - upload：先幂等 MKCOL snapshots 集合，再读 index 做「快照级跳过」判定
@@ -59,7 +59,7 @@ const RESERVED_IDS = new Set(['index', 'blobs', 'blobs-index']);
  */
 /** 错误消息里截取的响应体最大长度（防超大/二进制响应撑爆消息） */
 const ERR_BODY_MAX = 500;
-const SNAPSHOTS_SEG = 'dsh-config-manager';
+const SNAPSHOTS_SEG = 'dsh-sync-lite';
 const INDEX_FILE = 'index.json';
 /**
  * 内容寻址 blob 仓（P1-4）：与快照同集合下的 `blobs/` 子集合 + `blobs-index.json`
@@ -524,7 +524,7 @@ export class WebDavTransport implements SyncTransport {
   /* ---------------- P1-4：内容寻址 blob 仓 ---------------- */
 
   // audit-sync sync-F3（P1）：一律以 snapshotsBase()（**无尾斜杠**）为基准拼 blob 路径。
-  // snapshotsColUrl() 自带尾斜杠，再拼一层会产生空路径段（…/dsh-config-manager//blobs/…），
+  // snapshotsColUrl() 自带尾斜杠，再拼一层会产生空路径段（…/dsh-sync-lite//blobs/…），
   // 与 docs/contracts/sync-channel-v1.md §3 的 <col>/blobs/<sha256> 及其它通道（git/s3）不一致；
   // 不归并空路径段的 WebDAV 服务端会直接拒绝 MKCOL/PUT，使 sessions 外置整体不可用。
   private blobsColUrl(): string {

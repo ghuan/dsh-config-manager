@@ -334,7 +334,7 @@ test('AUD-U2：生产闸门值 = BUNDLE_MAX_BYTES = 2 GiB（机制层用例压�
  *
  * 反例场景（档案复制后极易出现）：两套 home 下同名会话日志的 relativePath / mtime / size 完全
  * 相同 ⇒ 键若只由相对路径拼成，第二套 home 会直接复用第一套的索引，把「谁引用哪个附件」答成
- * 别人的（落盘缓存不受影响：它在 home 内的 `dsh-config-manager/cache/` 下，天然隔离）。
+ * 别人的（落盘缓存不受影响：它在 home 内的 `dsh-sync-lite/cache/` 下，天然隔离）。
  */
 test('引用面缓存按 home 隔离：两套 home 的同名同 mtime 日志不得串用索引', { skip: !CAPABLE }, async () => {
   resetAttachmentsScanCache();

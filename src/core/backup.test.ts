@@ -602,7 +602,7 @@ test('BK-05/④：反悔副本全部过期后不留空壳目录（快照已不�
 });
 
 /* ---------------- BK-06：来源档案（originProfile）标注 ----------------
- * 插件数据目录 $DSH_HOME/dsh-config-manager 被**所有** DSH profile 共用，快照库因此混着别的档案拍的条目；
+ * 插件数据目录 $DSH_HOME/dsh-sync-lite 被**所有** DSH profile 共用，快照库因此混着别的档案拍的条目；
  * 不标注来源用户就分不出哪条来自哪个档案。三条硬边界：必须可选、只在能证明时写、绝不写占位值。 */
 
 test('BK-06/①：createSnapshot 记下拍快照的档案名（ctx.profile 有值 ⇒ 写入 originProfile）', async () => {

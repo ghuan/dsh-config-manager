@@ -44,7 +44,7 @@ export function pathBrowseRoutes(_env: RoutesEnv): WebRoute[] {
     //      choose folder / Linux zenity·kdialog）。回 `{ ok:false, reason:'unsupported'|'failed' }`
     //      时客户端回落到 GET 的内置浏览器 —— 同一条路径承载两种能力，避免为一个对话框新开一条路由。
     //      标题由客户端按当前语言传进来（引擎不产中文）。
-    endpoint({ path: '/api/dsh-config-manager/path-browse', methods: ['GET', 'POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/path-browse', methods: ['GET', 'POST'] }, async (req, res) => {
       if (req.method === 'POST') {
         // 用户可能在系统对话框里逛几分钟 —— 时限由 core 的口子兜（10 分钟），此处不再叠加。
         const body = await readJsonBody(req)

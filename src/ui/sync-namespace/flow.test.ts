@@ -27,8 +27,8 @@ function preview(
   return {
     planId,
     channel,
-    from: { kind: 'webdav-collection', label: 'dav/v2', path: 'dsh-config-manager/v2' },
-    to: { kind: 'webdav-collection', label: 'dav/objects', path: 'dsh-config-manager/objects' },
+    from: { kind: 'webdav-collection', label: 'dav/v2', path: 'dsh-sync-lite/v2' },
+    to: { kind: 'webdav-collection', label: 'dav/objects', path: 'dsh-sync-lite/objects' },
     status: 'ready',
     objects: 187,
     bytes: 6 * 1024 * 1024,

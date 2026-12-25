@@ -80,17 +80,17 @@ export const CLOUD_SYNC_PROVIDERS = [...S3_COMPAT_PROVIDERS, GIST_PROVIDER] as c
 export type CloudSyncProvider = (typeof CLOUD_SYNC_PROVIDERS)[number];
 
 /**
- * 云端点密钥槽位引用（**唯一声明处**，t88）：`DSH_CONFIG_MANAGER_SYNC_<PROVIDER>_SECRET_ACCESS_KEY`（gist 为 `..._GIST_TOKEN`）。
+ * 云端点密钥槽位引用（**唯一声明处**，t88）：`DSH_SYNC_LITE_SYNC_<PROVIDER>_SECRET_ACCESS_KEY`（gist 为 `..._GIST_TOKEN`）。
  * 与既有 `syncPasswordRef` 同族。宿主 `cloudSecretRef()` 与客户端文案派生 `cloudSecretRefName()` 都读它，
  * 因此「宿主改了槽位名而界面提示的还是旧名」不可能再发生（两侧同源 + 结构守卫）。
  */
 export const CLOUD_SECRET_REFS: Readonly<Record<CloudSyncProvider, string>> = {
-  s3: 'DSH_CONFIG_MANAGER_SYNC_S3_SECRET_ACCESS_KEY',
-  oss: 'DSH_CONFIG_MANAGER_SYNC_OSS_SECRET_ACCESS_KEY',
-  cos: 'DSH_CONFIG_MANAGER_SYNC_COS_SECRET_ACCESS_KEY',
-  minio: 'DSH_CONFIG_MANAGER_SYNC_MINIO_SECRET_ACCESS_KEY',
-  kodo: 'DSH_CONFIG_MANAGER_SYNC_KODO_SECRET_ACCESS_KEY',
-  gist: 'DSH_CONFIG_MANAGER_SYNC_GIST_TOKEN',
+  s3: 'DSH_SYNC_LITE_SYNC_S3_SECRET_ACCESS_KEY',
+  oss: 'DSH_SYNC_LITE_SYNC_OSS_SECRET_ACCESS_KEY',
+  cos: 'DSH_SYNC_LITE_SYNC_COS_SECRET_ACCESS_KEY',
+  minio: 'DSH_SYNC_LITE_SYNC_MINIO_SECRET_ACCESS_KEY',
+  kodo: 'DSH_SYNC_LITE_SYNC_KODO_SECRET_ACCESS_KEY',
+  gist: 'DSH_SYNC_LITE_SYNC_GIST_TOKEN',
 };
 
 /**
@@ -102,7 +102,7 @@ export const CLOUD_SECRET_REFS: Readonly<Record<CloudSyncProvider, string>> = {
 export function cloudSecretRefName(provider: string): string {
   if (provider === GIST_PROVIDER) return CLOUD_SECRET_REFS[GIST_PROVIDER];
   if ((CLOUD_SYNC_PROVIDERS as readonly string[]).includes(provider)) return CLOUD_SECRET_REFS[provider as CloudSyncProvider];
-  return 'DSH_CONFIG_MANAGER_SYNC_' + provider.toUpperCase() + '_SECRET_ACCESS_KEY';
+  return 'DSH_SYNC_LITE_SYNC_' + provider.toUpperCase() + '_SECRET_ACCESS_KEY';
 }
 
 /**

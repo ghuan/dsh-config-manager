@@ -1148,7 +1148,7 @@ export class Analyzer {
       // 时镜像到 <dataDir>/vault），导入成功后从本机 vault 回填 $DSH_HOME；vault 缺失
       // （跨机恢复 / 从未镜像过）记入警告提示用户重填。尽力而为：失败仅警告，不影响导入结论。
       try {
-        const vaultDataDir = path.join(this.ctx.homeDir, 'dsh-config-manager');
+        const vaultDataDir = path.join(this.ctx.homeDir, 'dsh-sync-lite');
         const vault = await restoreVaultFiles(this.ctx.fs, vaultDataDir, this.ctx.homeDir, DEFAULT_SENSITIVE_RELS);
         for (const rel of vault.restored) warnings.push(this.msg('import.vaultRestored', { rel }));
         // issue #39：includeSecrets=true 时凭据走包内密文、**不**镜像明文 vault（见 exporter 4b），

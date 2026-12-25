@@ -18,8 +18,6 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import type { RunState } from '../../core/run-registry.ts'
 import type { TranslateNS } from '../client-types.ts'
 import type { ConfigManagerApi } from '../api.ts'
-import type { RecoveryApi } from '../recovery/recovery-api.ts'
-import type { RecoveryLockStatus } from '../../ui/types.ts'
 import { cancelDialogModel, runCards, runLogLineKind, runSummary, runsCenterState } from '../../ui/runs-view.ts'
 import type { CancelDecision, CancelDialogModel, RunCardModel, RunCardTarget } from '../../ui/runs-view.ts'
 import { runStateProgress } from '../common/feedback/run-progress.ts'
@@ -46,12 +44,6 @@ type CmKey = Parameters<TranslateNS<'config-manager'>>[0]
 
 export interface RunsCenterProps {
   api: ConfigManagerApi
-  /**
-   * 事故恢复端口：运行中心用它显示**环境锁**状态并回收残留锁。
-   * 为什么运行中心要管锁：用户报告的场景是「导入终止不了 → 锁一直被占据」——
-   * 残留锁在运行中心看不见时，用户只会一遍遍点终止；把锁摆在「正在跑的任务」旁边才是它该在的位置。
-   */
-  recoveryApi: RecoveryApi
   t: TranslateNS<'config-manager'>
   /** 用户此前勾选的「失败不回滚」偏好：决策框默认选项跟随它（不推翻既有心智）。 */
   defaultRollbackOnError: boolean
@@ -72,14 +64,10 @@ function badgeKind(status: RunCardModel['status']): 'ok' | 'info' | 'error' {
   return 'info'
 }
 
-export function RunsCenter({ api, recoveryApi, t, defaultRollbackOnError, onNavigate }: RunsCenterProps) {
+export function RunsCenter({ api, t, defaultRollbackOnError, onNavigate }: RunsCenterProps) {
   /** null = 首次加载中（与「空列表」区分：空列表不该闪 loading）。 */
   const [runs, setRuns] = useState<RunState[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  /** 环境锁状态（null = 无锁事项；undefined = 还读不到）。 */
-  const [lock, setLock] = useState<RecoveryLockStatus | null>(null)
-  /** 读锁状态失败的原因（fail-soft：不阻断任务列表，但必须如实说一句）。 */
-  const [lockError, setLockError] = useState<string | null>(null)
   /** 正在发请求的 runId（按钮 loading/防重）。 */
   const [busyId, setBusyId] = useState<string | null>(null)
   /**
@@ -99,13 +87,9 @@ export function RunsCenter({ api, recoveryApi, t, defaultRollbackOnError, onNavi
   /** 每发一次 refresh 递增的请求序号（只增不减）。 */
   const seqRef = useRef(0)
   /**
-   * 两个通道各自「已落地的最高序号」：晚到的旧响应（序号 ≤ 已落地）整份丢弃。
-   * 为什么按通道分开记：单通道一个计数器时，同一次 refresh 的 runs 落地就把序号占掉，
-   * 紧接着自己的 lock 落地会被判成陈旧（锁状态再也写不进去）；而共用「最后一个完成的 refresh」
-   * 又会让更早发出的 runs 覆盖更新的 runs。各记一份才真正满足「旧不得覆盖新」。
+   * 「已落地的最高序号」：晚到的旧响应（序号 ≤ 已落地）整份丢弃。
    */
   const runsSeqRef = useRef(0)
-  const lockSeqRef = useRef(0)
   /**
    * 用户已关掉的决策框（按 dialogKeyOf 记）：同一个等待事件不再自动弹回来。
    * 必须是**组件内** ref —— 模块级单例会让多实例（多个面板/页面）互相串味。
@@ -118,8 +102,6 @@ export function RunsCenter({ api, recoveryApi, t, defaultRollbackOnError, onNavi
     seqRef.current = seq
     try {
       const next = await api.runsRecent()
-      // 陈旧只丢这一份数据，**不 return**：下一段是独立的锁请求，不能被 runs 通道的时序连带跳过
-      // （runs 端点持续慢时锁状态会跟着停摆，lockError 长期停在旧值）。
       if (!isStaleResponse(runsSeqRef.current, seq)) {
         runsSeqRef.current = seq
         setRuns(next)
@@ -131,21 +113,7 @@ export function RunsCenter({ api, recoveryApi, t, defaultRollbackOnError, onNavi
         setError(err instanceof Error ? err.message : String(err))
       }
     }
-    // 锁状态单独取：它读不到不该拖垮任务列表（但也不能静默 —— 见 lockError 的渲染）
-    try {
-      const status = await recoveryApi.status()
-      if (!isStaleResponse(lockSeqRef.current, seq)) {
-        lockSeqRef.current = seq
-        setLock(status.lock ?? null)
-        setLockError(null)
-      }
-    } catch (err) {
-      if (!isStaleResponse(lockSeqRef.current, seq)) {
-        lockSeqRef.current = seq
-        setLockError(err instanceof Error ? err.message : String(err))
-      }
-    }
-  }, [api, recoveryApi])
+  }, [api])
 
   useEffect(() => {
     void refresh()
@@ -244,21 +212,6 @@ export function RunsCenter({ api, recoveryApi, t, defaultRollbackOnError, onNavi
     } catch (err) { fail(err) } finally { setBusyId(null) }
   }
 
-  /** 回收残留锁（stale/corrupt 才允许；活锁由宿主按设计拒绝）。 */
-  const [lockBusy, setLockBusy] = useState(false)
-  const recoverLock = async (): Promise<void> => {
-    setLockBusy(true)
-    try {
-      const res = await recoveryApi.recoverStaleLock(true)
-      if (res.ok) toast.ok(t('runs.lock.recoverOk'))
-      else toast.warn(t('runs.lock.recoverRefused', { state: res.state }))
-      await refresh()
-    } catch (err) {
-      const message = redactErrorText(err)
-      toast.error(t('runs.lock.recoverFailed', { message }))
-    } finally { setLockBusy(false) }
-  }
-
   /**
    * 关掉决策框 = 「这一次别再自动弹」。只按 key 记住，不按对象/时间戳：
    * 轮询送来的是新对象、新 updatedAt，按它们记等于没记（框会自己弹回来）。
@@ -288,7 +241,8 @@ export function RunsCenter({ api, recoveryApi, t, defaultRollbackOnError, onNavi
     : runsCenterState({
       cardCount: cards.length,
       failed: error !== null,
-      lock: lock === null ? null : lockKind(lock.state),
+      // 环境锁已随 recovery 面板裁剪：无锁数据源，恒按「无锁事项」参与主态判定
+      lock: null,
     })
 
   return (
@@ -315,12 +269,6 @@ export function RunsCenter({ api, recoveryApi, t, defaultRollbackOnError, onNavi
             空列表「为什么什么都没有」的常驻解释仍由下面的 <Empty>（runs.empty）承担。 */}
         <span className={css.hint}>{t('runs.retentionHint')}</span>
       </div>
-      {lockError !== null && <Banner kind="warn">{t('runs.lock.readFailed', { message: redact(lockError) })}</Banner>}
-      {/* 环境锁卡片：FREE 不显示（绝大多数时候是空闲，别占地方）；
-          LOCKED（活锁）与残留锁一律如实显示 —— 即使锁由外部 CLI 进程持有，也能在运行中心一眼看见。 */}
-      {lock !== null && lockKind(lock.state) !== 'free' && (
-        <LockCard state={lock.state} busy={lockBusy} onRecover={() => { void recoverLock() }} t={t} />
-      )}
       {error !== null && (
         <Banner kind="error">
           {t('runs.loadFailed', { message: redact(error) })}
@@ -560,54 +508,5 @@ function RunCancelDialog(props: {
         <Button variant="danger" onClick={onConfirm} disabled={busy} loading={busy}>{t('runs.cancelConfirm')}</Button>
       </Modal.Footer>
     </Modal>
-  )
-}
-/**
- * 环境锁分类（宿主只给 state 字符串；这里把它翻成三种展示语义）。
- *  - free：空闲（不显示卡片）
- *  - held：被活着的持有者占用（会自行释放；**不可**回收）
- *  - attention：需用户显式处理（残留锁 / 无法判定）→ 给「回收残留锁」按钮
- */
-function lockKind(state: string): 'free' | 'held' | 'attention' {
-  if (state === 'FREE') return 'free'
-  if (state === 'LOCKED') return 'held'
-  return 'attention'
-}
-
-/**
- * 环境锁卡片：把「谁在挡着写操作」摆到正在跑的任务旁边，并给出唯一可执行的出路。
- *
- * 为什么必须分清 held / attention：宿主按设计**拒绝回收活锁**（防并发写），所以对活锁
- * 放一个「回收」按钮只会制造「点了没用」的挫败感；活锁的正确出路是「等它自己结束」，
- * 而当它正是那张「长时间等不到安全点」的导入时 —— 只能重启 DSH。
- */
-function LockCard(props: {
-  state: string
-  busy: boolean
-  onRecover: () => void
-  t: TranslateNS<'config-manager'>
-}) {
-  const { state, busy, onRecover, t } = props
-  const kind = lockKind(state)
-  const attention = kind === 'attention'
-  return (
-    <Card className={css.runsCardStack}>
-      <div className={css.runsCardHead}>
-        <span className={css.runsCardTitle}>{t('runs.lock.title')}</span>
-        <Badge kind={attention ? 'warn' : 'info'}>
-          {attention ? t('runs.lock.needsAction') : t('runs.lock.held')}
-        </Badge>
-      </div>
-      <div className={css.runsLockDesc}>
-        {attention ? t('runs.lock.attentionDesc') : t('runs.lock.heldDesc')}
-      </div>
-      {attention && (
-        <div className={css.runsCardActions}>
-          <Button size="sm" variant="danger" loading={busy} disabled={busy} onClick={onRecover}>
-            {t('runs.lock.recover')}
-          </Button>
-        </div>
-      )}
-    </Card>
   )
 }

@@ -19,7 +19,7 @@ const SOURCE = [
   '  dsh-approval-gate: patches/dsh-approval-gate.patch',
   '  dsh-whale-galgame: patches/dsh-whale-galgame.patch',
   'minimumReleaseAgeExclude:',
-  '  - dsh-config-manager',
+  '  - dsh-sync-lite',
   '',
 ].join('\n');
 
@@ -47,7 +47,7 @@ test('sanitize：目标机缺文件 → 只删那一条（issue #35 的复现路
   assert.ok(!r.text.includes('dsh-whale-galgame'), '缺文件的条目必须整行消失');
   // 其余配置一字不动
   assert.ok(r.text.includes('allowBuilds:\n  ssh2: true'));
-  assert.ok(r.text.includes('minimumReleaseAgeExclude:\n  - dsh-config-manager'));
+  assert.ok(r.text.includes('minimumReleaseAgeExclude:\n  - dsh-sync-lite'));
 });
 
 test('sanitize：全部条目都缺 → 连 patchedDependencies 键一起删（不留空键）', () => {

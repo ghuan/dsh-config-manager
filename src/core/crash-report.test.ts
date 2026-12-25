@@ -85,9 +85,9 @@ test('classifyCrashLog：session-corrupt / bundle-check / patch-tree 三类签�
   assert.equal(classifyCrashLog('cannot resolve profile bundle for profile default'), 'bundle-check');
 
   // patch 树：四种签名各自命中同一类
-  assert.equal(classifyCrashLog('plugin dsh-config-manager already registered'), 'patch-tree');
+  assert.equal(classifyCrashLog('plugin dsh-sync-lite already registered'), 'patch-tree');
   assert.equal(classifyCrashLog('duplicate loader entry: cordis.patch.yml#row-3'), 'patch-tree');
-  assert.equal(classifyCrashLog('failed to load plugin dsh-config-manager'), 'patch-tree');
+  assert.equal(classifyCrashLog('failed to load plugin dsh-sync-lite'), 'patch-tree');
   assert.equal(classifyCrashLog("Cannot find module 'left-pad'"), 'patch-tree');
   assert.equal(classifyCrashLog('cannot find package @scope/missing'), 'patch-tree');
 

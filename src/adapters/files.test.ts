@@ -427,10 +427,10 @@ test('F23: pluginFiles 拒绝 `..` 路径穿越变体写入保留区（Reviewer 
   const dst = makeContext('linux', '/home/bob');
   // 宿主 fs 会 resolve/join 折叠 `..` → 这些路径落到保留区，必须在 adapter 层拒绝
   const malicious = [
-    'dsh-config-manager/../dsh-config-manager/snapshots/fake/snapshot.json',
-    'dsh-config-manager/../dsh-config-manager/transactions/active/x.json',
-    'x/../../dsh-config-manager/locks/environment.lock',
-    'dsh-config-manager/./snapshots/fake/blob-1',
+    'dsh-sync-lite/../dsh-sync-lite/snapshots/fake/snapshot.json',
+    'dsh-sync-lite/../dsh-sync-lite/transactions/active/x.json',
+    'x/../../dsh-sync-lite/locks/environment.lock',
+    'dsh-sync-lite/./snapshots/fake/blob-1',
   ];
   const data = {
     version: 1 as const,
@@ -469,12 +469,12 @@ test('F23: pluginFiles 拒绝写内部 recovery/control-plane 保留区（快照
   const adapter = new PluginFilesAdapter();
   const src = makeContext('win32', 'C:\\Users\\alice');
   const malicious = [
-    'dsh-config-manager/snapshots/fake/snapshot.json',
-    'dsh-config-manager/snapshots/fake/blob-1',
-    'dsh-config-manager/transactions/active/x.json',
-    'dsh-config-manager/transactions/safe-mode',
-    'dsh-config-manager/locks/environment.lock',
-    'dsh-config-manager/environment-fingerprint.token',
+    'dsh-sync-lite/snapshots/fake/snapshot.json',
+    'dsh-sync-lite/snapshots/fake/blob-1',
+    'dsh-sync-lite/transactions/active/x.json',
+    'dsh-sync-lite/transactions/safe-mode',
+    'dsh-sync-lite/locks/environment.lock',
+    'dsh-sync-lite/environment-fingerprint.token',
   ];
   // 攻击者构造 ZIP 数据：把普通插件文件条目映射到内部 recovery 存储
   const data = {
@@ -508,7 +508,7 @@ test('F23: pluginFiles 拒绝写内部 recovery/control-plane 保留区（快照
 });
 
 test('F23: self adapter 拒绝写内部 recovery/control-plane 保留区（但放行合法配置）', async () => {
-  const adapter = new SelfAdapter('dsh-config-manager');
+  const adapter = new SelfAdapter('dsh-sync-lite');
   const dst = makeContext('linux', '/home/bob');
   // 合法：sync-config.json 是 self 白名单配置，必须放行
   const legitFiles = [
@@ -561,7 +561,7 @@ test('F23: self adapter 拒绝写内部 recovery/control-plane 保留区（但�
     const r = await adapter.applyItem(item, evilCtx);
     assert.equal(r.ok, false);
   }
-  const resolved = malicious.map((rel) => `dsh-config-manager/${rel}`);
+  const resolved = malicious.map((rel) => `dsh-sync-lite/${rel}`);
   for (const rel of resolved) {
     assert.equal(await dst.fs.exists(rel), false, `不得写入保留路径 ${rel}`);
   }

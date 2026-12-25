@@ -6,17 +6,16 @@
  * 渲染链只消费本 hook 的返回值（名与既有 body 局部变量逐字一致，便于搬运渲染链）。
  * 行为与视觉保持不变（JSX 逐字搬运，仅参数化）。
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { ConflictCollector } from '../../ui/conflict-view.ts'
 import type { FlowPhase } from '../../ui/flow.ts'
-import { applicablePathIssues, importFlowFlags, importPreviewStageAfter, nextImportPhase, type ImportFlowInputs } from '../../ui/import-wizard.ts'
+import { applicablePathIssues, importFlowFlags, nextImportPhase, type ImportFlowInputs } from '../../ui/import-wizard.ts'
 import {
   DEFAULT_SESSION_FORMAT_DISPOSITION,
   sessionFormatFactsFromAnalysis,
   sessionFormatSkipUnits,
   type SessionFormatDisposition,
 } from '../../ui/session-format-disposition.ts'
-import type { ConsultReport } from '../../core/migration-consult.ts'
 import type { ConfigManagerApi, UploadResponse } from '../api.ts'
 import type { TranslateNS } from '../client-types.ts'
 import { runStore } from '../run-store.ts'
@@ -27,24 +26,6 @@ import {
 } from '../../ui/selection-model.ts'
 import { applyPickedFile, cancelSelection, fileSelectModel, isAbortError } from './import-file-select.ts'
 import { ConfigManagerApiError } from '../common/infra/http.ts'
-// 只 import 零依赖常量模块（utils/shared-constants）：这里若 import security/container-kind.ts，
-// 会把 security 桶 → encryption.ts（node:crypto/node:util）打进 lib/client.js，DSH 的 client loader
-// 直接报 "missed the module table"，整个插件不加载（仓库既有铁律 + 本轮实测）。
-import { ENCRYPTED_CONTAINER_CODE } from '../../utils/shared-constants.ts'
-
-/**
- * 迁移前咨询失败 → 界面文案（纯函数，node 可测）。
- *
- * 两种「没有报告」必须分开（审计 P9-7）：
- *  - 404 = 宿主没有 `/consult` 路由（老宿主/老插件）→ null，界面继续按「宿主不支持」渲染
- *    info 横幅，不制造错误；
- *  - 其它失败（5xx / 超时 / 断网 / 响应解析失败）→ 返回可读消息，交给 ErrorBanner。
- *    此前 catch 只 setConsultReport(null)，用户看到的是「没有结论」而不是「咨询失败」。
- */
-export function consultFailureError(err: unknown): string | null {
-  if (err instanceof ConfigManagerApiError && err.status === 404) return null
-  return err instanceof Error ? err.message : String(err)
-}
 
 /** 解锁加密容器的端口（注入以便 node 直接测事务语义，不依赖 React / store）。 */
 export interface ArchiveUnlockFlow<Ref> {
@@ -162,19 +143,6 @@ export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<
   const [archiveUnlockError, setArchiveUnlockError] = useState<string | null>(null)
   /** 解锁阶段密码输入（本地 state，不上报 store 的敏感持久化键） */
   const [archivePassword, setArchivePassword] = useState('')
-  /** Phase 7 迁移前咨询：预览步的咨询报告（本地 state，非敏感；按 zipPath 缓存避免来回切步重复闪烁） */
-  const [consultReport, setConsultReport] = useState<ConsultReport | null>(null)
-  /** 已完成咨询拉取的 zipPath（同包从分析↔预览来回切步时直接复用，不再插入骨架抖动） */
-  const [consultedZipPath, setConsultedZipPath] = useState<string | null>(null)
-  /** 咨询请求本身可能跑几十秒（要读快照内容打分）：跨挂载保留，理由同 `unlocking` */
-  const consultLoading = useFlight('import.consult')
-  /** 预览步首帧尚未进入 effect 前也按加载态展示骨架，避免先闪 1 帧「不支持咨询」横幅再跳成骨架 */
-  const consultPending = consultLoading || (imp.zipPath !== null && consultedZipPath !== imp.zipPath && consultReport === null)
-  /**
-   * 预览步的两页：先「迁移前咨询」（只读结论 + 依据），点下一步才是「选择要导入的内容」。
-   * 本地 state（不持久化）：换备份或重走流程时回到咨询页（见下方 zipPath effect）。
-   */
-  const [previewStage, setPreviewStage] = useState<'consult' | 'select'>('consult')
   /**
    * 会话格式处置的**阻断态**（T1）：宿主在 /plan 阶段返回 409 + code=sessionFormatUnsupported
    * 时为 true —— 此刻没有任何计划，预览页改为渲染「三选一 + 可复制指引」，而不是一屏错误。
@@ -346,139 +314,6 @@ export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<
     if (fileInput.current !== null) fileInput.current.value = ''
   }
 
-  /**
-   * 一键导入（产物库「备份文件 → 导入」）：消费 runStore.library.pendingZip，
-   * 跳过上传直接对宿主 exports 目录的 zipPath 分析（analyze 零写入）。
-   * 一次性瞬态：消费后立即清空，刷新/重挂载不会重放；与 onPickFile 共用
-   * pickGeneration 竞态守卫（用户取消选择后晚到的分析结果丢弃）。
-   *
-   * issue #55：宿主侧路径**没有上传那一步的形态探测**，所以「整包加密」的备份此前直接被
-   * 当 ZIP 分析 → 用户看到「不是合法的 ZIP 文件（缺少中央目录结束记录）」。现在快照面板
-   * 把列表接口的 containerType 带进来，这里与 onPickFile 的加密分支**逐字同源**：
-   * 先进入解密阶段（decrypt-archive），解锁成功后再走同一个 selectZip。
-   */
-  useEffect(() => {
-    const req = runStore.getSnapshot().library.pendingZip
-    if (req === null) return
-    runStore.patch({ library: { pendingZip: null } })
-    // **先完整重置向导**：此前这里只清了 encrypt/decrypt 那几个字段，
-    // 于是上一次导入的 step / analysis / plan / result / progress 全部残留 ——
-    // 从「上次已执行到某一步」的状态进来时，向导仍停在那一步，
-    // **加密备份的密码输入框根本不出现**（真机反馈）。
-    // resetWizard 是既有的完整重置（回到 preview + 清 run/plan/result/…），这里复用它，
-    // 不再维护第二份"部分重置"清单（那种清单必然漏字段）。
-    pickGeneration.current += 1
-    const generation = pickGeneration.current
-    wizard.reset()
-    // reset() 只清内存态：不同步的话，store 里上一份备份的 step/zipPath/analysis/plan
-    // 会原样留着，界面上继续展示**上一份**备份的计划 —— 而实例已经被清空。用户对着这份
-    // 幽灵计划点「下一步 / 确认导入」就会撞上「尚未完成分析」。这里补一次 mirror，
-    // 让「展示的」与「能执行的」在换包的第一帧就一致（随后 selectZip 会再 mirror 新结果）。
-    runStore.syncWizard()
-    runStore.patch({
-      import: {
-        phase: 'preview',
-        uploading: true,
-        running: false,
-        progress: null,
-        runId: null,
-        error: null,
-        selectedFileName: req.name,
-        // 这条入口直接对宿主磁盘上的 zipPath 分析，**没有 File 对象** ⇒ 体积未知 → null
-        // （明确写出来，免得上一份浏览器选择留下的字节数被当成这一份的体积）
-        selectedSize: null,
-        conflictCollector: null,
-        conflictStrategy: 'merge',
-        conflictResolutions: {},
-        pathMappings: [],
-        importSelection: null,
-        sessionFormatDisposition: DEFAULT_SESSION_FORMAT_DISPOSITION,
-        secretInputs: {},
-        // 换文件：清空上一份备份的仅内存解密状态（与 onPickFile 一致）
-        decryptPassword: '',
-        decryptRefs: [],
-        archiveUnlocked: false,
-        containerEncrypted: false,
-        skipRequested: false,
-      },
-    })
-    const encrypted = req.containerType === 'encrypted'
-    /** 解密阶段：告知向导（容器路径不会被 syncWizard 覆盖回 null）+ 让流程停在解锁页 */
-    const enterDecryptStage = (): void => {
-      wizard.setArchiveEncrypted(true, req.zipPath)
-      runStore.patch({
-        import: { containerEncrypted: true, archiveUnlocked: false, zipPath: req.zipPath, phase: 'decrypt-archive' },
-      })
-      runStore.syncWizard()
-      runStore.patch({ import: { uploading: false } })
-    }
-    if (encrypted) {
-      enterDecryptStage()
-      return
-    }
-    wizard.selectZip(req.zipPath)
-      .then(() => {
-        if (generation !== pickGeneration.current) return
-        runStore.syncWizard()
-      })
-      .catch((err) => {
-        if (generation !== pickGeneration.current) return
-        // 旧宿主（列表接口不回 containerType）或别处直传宿主路径：宿主 /analyze 的
-        // 容器闸门会回 code=encrypted-container —— 据此进入解锁阶段，而不是把
-        // 「这是加密备份，需先解锁」当成未知故障弹红条（issue #55 的降级路径）。
-        if (err instanceof ConfigManagerApiError && err.code === ENCRYPTED_CONTAINER_CODE) {
-          enterDecryptStage()
-          return
-        }
-        runStore.patch({ import: { error: err instanceof Error ? err.message : String(err) } })
-        runStore.syncWizard()
-      })
-      .finally(() => {
-        if (generation === pickGeneration.current) {
-          runStore.patch({ import: { uploading: false } })
-        }
-      })
-  }, [api])
-
-  /** Phase 7 迁移前咨询：预览步对当前 ZIP 生成咨询报告（只读，零写入）。
-   *  zipPath 变化 / 进入 preview 步时重新获取。失败**不再静默**（审计 P9-7）：
-   *  「宿主不支持」= 404，仍按 info 横幅说明；其它失败写 import.error 走 ErrorBanner，
-   *  用户看到的是「咨询失败」而不是「没有结论」。咨询本身是建议性的，不阻断导入。 */
-  useEffect(() => {
-    if (step !== 'preview' || imp.zipPath === null) return
-    if (consultedZipPath === imp.zipPath) return
-    const targetZip = imp.zipPath
-    let cancelled = false
-    const endConsult = beginFlight('import.consult')
-    api.consult({ type: 'export-zip', id: targetZip })
-      .then((report) => {
-        if (!cancelled) {
-          setConsultReport(report)
-          setConsultedZipPath(targetZip)
-        }
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        setConsultReport(null)
-        setConsultedZipPath(targetZip)
-        const message = consultFailureError(err)
-        if (message !== null) {
-          runStore.patch({ import: { error: message } })
-          runStore.syncWizard()
-        }
-      })
-      // 收尾不判 cancelled：请求本身已经结束，离页那次也必须把在途标记放掉，
-      // 否则切回来的按钮永远停在「咨询中」
-      .finally(() => { endConsult() })
-    return () => { cancelled = true }
-  }, [step, imp.zipPath, consultedZipPath, api])
-
-  /** 换了一份备份（或重新开始）→ 清空上一份咨询缓存并回到「迁移前咨询」这一页 */
-  useEffect(() => {
-    setConsultReport(null)
-    setConsultedZipPath(null)
-    setPreviewStage((current) => importPreviewStageAfter('new-zip', current))
-  }, [imp.zipPath])
 
   /**
    * Compatibility → Preview（Dry Run 计划）。
@@ -776,11 +611,6 @@ export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<
     setArchiveUnlockError,
     archivePassword,
     setArchivePassword,
-    consultReport,
-    setConsultReport,
-    consultLoading: consultPending,
-    previewStage,
-    setPreviewStage,
     /** T1：会话格式处置（当前值 / setter / 事实 / 阻断态） */
     sessionFormatDisposition,
     setSessionFormatDisposition,

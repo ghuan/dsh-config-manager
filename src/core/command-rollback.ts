@@ -50,7 +50,7 @@ export const ROLLBACK_COMMAND_ALIAS = 'rw'
  * 命令定义 id：/rw 别名是**第二条定义** —— 同一个 definitionId（客户端按 definitionId 做身份化行为，
  * 别名与主名必须被视作同一条命令）。
  */
-export const ROLLBACK_COMMAND_DEFINITION_ID = 'dsh-config-manager/rollback'
+export const ROLLBACK_COMMAND_DEFINITION_ID = 'dsh-sync-lite/rollback'
 
 /** 命令服务惰取回调（调用期读 ctx.get('commands')；未组合返回 undefined）。 */
 export type CommandServiceReader = () => CommandServiceLike | undefined | null

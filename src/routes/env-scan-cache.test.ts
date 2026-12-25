@@ -78,7 +78,7 @@ test('GET /disk-usage：连续两次只扫一次；?fresh=1 必须重扫（数�
   const root = await makeRoot()
   try {
     const routes = backupRoutes(diskEnv(root) as never)
-    const route = routeByPath(routes, '/api/dsh-config-manager/disk-usage')
+    const route = routeByPath(routes, '/api/dsh-sync-lite/disk-usage')
 
     // 第一次：缓存为空 ⇒ 真扫
     const first = fakeResponse()
@@ -96,7 +96,7 @@ test('GET /disk-usage：连续两次只扫一次；?fresh=1 必须重扫（数�
 
     // 用户点「刷新」⇒ 必须重扫，拿到新数字
     const forced = fakeResponse()
-    await route.handler(fakeRequest('/api/dsh-config-manager/disk-usage?fresh=1'), forced.res)
+    await route.handler(fakeRequest('/api/dsh-sync-lite/disk-usage?fresh=1'), forced.res)
     const forcedBytes = (forced.json() as { report: { totalBytes: number } }).report.totalBytes
     assert.equal(forcedBytes, 4096, 'fresh=1 必须真的重扫（这正是「刷新」按钮的语义）')
   } finally {
@@ -109,12 +109,12 @@ test('GET /disk-usage：清理回执把缓存喂成清理后的真相（回执�
   try {
     const env = diskEnv(root)
     const routes = backupRoutes(env as never)
-    const readRoute = routeByPath(routes, '/api/dsh-config-manager/disk-usage')
-    const cleanupRoute = routeByPath(routes, '/api/dsh-config-manager/disk-usage/cleanup')
+    const readRoute = routeByPath(routes, '/api/dsh-sync-lite/disk-usage')
+    const cleanupRoute = routeByPath(routes, '/api/dsh-sync-lite/disk-usage/cleanup')
 
     await writeFile(path.join(root, 'tmp', 'stale.bin'), Buffer.alloc(1024, 1))
     const before = fakeResponse()
-    await readRoute.handler(fakeRequest('/api/dsh-config-manager/disk-usage?fresh=1'), before.res)
+    await readRoute.handler(fakeRequest('/api/dsh-sync-lite/disk-usage?fresh=1'), before.res)
     assert.equal((before.json() as { report: { totalBytes: number } }).report.totalBytes, 1024)
 
     // 清理走 POST：request body 用假流喂 categories
@@ -224,11 +224,11 @@ test('GET /recovery/sessions：连续两次只扫一次；?fresh=1 必须重扫�
         sessionMeta: async () => ({ bySessionId: new Map(), byProjectKey: new Map(), workspaceTitleByProjectKey: new Map() }),
       },
     } as never)
-    const route = routeByPath(routes, '/api/dsh-config-manager/recovery')
+    const route = routeByPath(routes, '/api/dsh-sync-lite/recovery')
 
     // 1. 首次请求：真扫（1 条）
     const first = fakeResponse()
-    await route.handler(fakeRequest('/api/dsh-config-manager/recovery/sessions'), first.res)
+    await route.handler(fakeRequest('/api/dsh-sync-lite/recovery/sessions'), first.res)
     assert.equal(first.status(), 200)
     assert.equal((first.json() as { summary: { total: number } }).summary.total, 1)
     assert.equal(workspaceKeyReads, 1)
@@ -236,14 +236,14 @@ test('GET /recovery/sessions：连续两次只扫一次；?fresh=1 必须重扫�
     // 2. 磁盘新增第 2 条会话，紧接着普通请求：命中 SWR 缓存（仍 1 条、未重复调 workspaceKeys）
     await writeSession('session-2')
     const cached = fakeResponse()
-    await route.handler(fakeRequest('/api/dsh-config-manager/recovery/sessions'), cached.res)
+    await route.handler(fakeRequest('/api/dsh-sync-lite/recovery/sessions'), cached.res)
     assert.equal(cached.status(), 200)
     assert.equal((cached.json() as { summary: { total: number } }).summary.total, 1, '新鲜期内必须命中 SWR 缓存')
     assert.equal(workspaceKeyReads, 1, '命中缓存不得重复拉取宿主上下文')
 
     // 3. ?fresh=1 强刷：必须重扫，看到 2 条
     const forced = fakeResponse()
-    await route.handler(fakeRequest('/api/dsh-config-manager/recovery/sessions?fresh=1'), forced.res)
+    await route.handler(fakeRequest('/api/dsh-sync-lite/recovery/sessions?fresh=1'), forced.res)
     assert.equal(forced.status(), 200)
     assert.equal((forced.json() as { summary: { total: number } }).summary.total, 2, 'fresh=1 必须重扫磁盘')
     assert.equal(workspaceKeyReads, 2)

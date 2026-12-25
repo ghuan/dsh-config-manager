@@ -32,13 +32,8 @@ export interface SyncChannelCardHandlers {
   onOpenConfig: () => void
   onClear: () => void
   onRunSyncSmart: () => void
-  onRetryUnlanded: () => void
   /** 打开同步设置弹窗（`settings` 页签 = 自动同步与加密） */
   onOpenSettings: (tab?: 'content' | 'settings') => void
-  /** 「先看差异」：切到本通道并打开差异预览弹窗 */
-  onOpenDiff: () => void
-  /** 「回到某一版」：切到本通道并打开对象级历史恢复弹窗 */
-  onOpenRestore: () => void
   onSwitchChannel: () => void
   onPushPreview: () => void
   /** 选某一份历史快照（`undefined` = 最新） */
@@ -50,19 +45,6 @@ export interface SyncChannelCardHandlers {
   onWorkDirChanged: () => void
   /** 分区可读名（不渲染裸 `SectionId`） */
   sectionName: (id: SectionId) => string
-}
-
-/**
- * issue #178：基线（祖先）过期时「跟随远端删除」静默失效的提示。
- *
- * 只收**已经算好的两个字符串**：文案键与占位参数由壳层（`SyncPanel` / 控制器）用同步字典解析，
- * 分区名也由壳层映射（不渲染裸 `SectionId`）。本组件不持任何文案，同一句话不会在两层各写一遍。
- */
-export interface BaselineStaleNotice {
-  /** 主行：基线过期 ⇒ **本轮不会执行跟随删除**（说的是能力缺失，不是「正在忙」） */
-  readonly message: string
-  /** 明细行：哪几个分区、各连续几轮未落地 */
-  readonly detail: string
 }
 
 export interface SyncChannelCardProps {
@@ -85,22 +67,8 @@ export interface SyncChannelCardProps {
   syncPhase: SyncActivityPhase | null
   /** GitHub 流程进行中：无凭据操作一律禁用 */
   githubBusy: boolean
-  /** 一键同步在飞时 v2 任务的真实 `done / total`（拿不到就是 `null`，界面只说「正在同步…」） */
-  progress: { readonly done: number; readonly total: number } | null
-  /** 取消在途任务；`undefined` = 没有可取消的（不出按钮） */
-  onCancelSync: (() => void) | undefined
-  /** 取消请求已发出、还没落定（活动条按钮转「正在取消…」并禁用） */
-  cancelPending?: boolean
-  /** 本通道的待推数（只有当前生效通道有 diff 事实；`undefined` ≠ 0） */
-  pendingCount: number | undefined
-  /** 未落地分区是否属于这条卡（同一份清单，只挂当前通道） */
-  showUnlanded: boolean
-  /**
-   * issue #178：基线过期提示。`undefined` = 未过期 / 未知 —— **未知不出提示**，
-   * 但也绝不因为它缺席而对外宣称「跟随删除可用」（那是判定层的 `stale !== true` 之外的事）。
-   * 挂法与 `showUnlanded` 一致：同一条事实只挂承载它的那张卡，由壳层决定。
-   */
-  baselineStale?: BaselineStaleNotice
+  /** 本通道的待推数（可选；`undefined` = 没有 diff 事实，状态行回落「已选分区数」）。 */
+  pendingCount?: number
   expanded: boolean
   contentId: string
   /**
@@ -133,12 +101,7 @@ export function SyncChannelCard({
   busy,
   syncPhase,
   githubBusy,
-  progress,
-  onCancelSync,
-  cancelPending = false,
   pendingCount,
-  showUnlanded,
-  baselineStale,
   expanded,
   contentId,
   workdirBusy = false,
@@ -180,13 +143,10 @@ export function SyncChannelCard({
         onOpen={handlers.onOpenConfig}
         onClear={handlers.onClear}
         onRunSync={handlers.onRunSyncSmart}
-        onRetryUnlanded={handlers.onRetryUnlanded}
         busy={busyAny}
         onOpenContent={() => { handlers.onOpenSettings('content') }}
         onOpenSettings={() => { handlers.onOpenSettings('settings') }}
-        onOpenRestore={handlers.onOpenRestore}
         pendingCount={pendingCount}
-        unlanded={{ show: showUnlanded, sectionName: handlers.sectionName, retrying: busy === 'retry' }}
         expanded={expanded}
         contentId={contentId}
         onToggleExpanded={handlers.onToggleExpanded}
@@ -194,14 +154,6 @@ export function SyncChannelCard({
       <Collapse open={expanded} id={contentId} className={css.syncChannelBody}>
         {/* 状态文字行（不列 2 条文件预览，只给简洁状态） */}
         <div className={css.categoryDesc}>{statusLine}</div>
-        {/* issue #178：基线过期 ⇒ 本轮不会执行跟随删除。刻意**不进忙块**：忙是「正在跑」，
-            这里说的是「这一轮的能力缺失」，两者同时为真也不能互相顶替。文案由壳层给。 */}
-        {baselineStale !== undefined && (
-          <div className={css.hint} data-sync-baseline-stale="true">
-            <div className={css.warnText}>{baselineStale.message}</div>
-            <div>{baselineStale.detail}</div>
-          </div>
-        )}
         {cs.syncSections.length === 0 && <Banner kind="warn">{t('mode.atLeastOne')}</Banner>}
         {gistRiskKey !== null && <Banner kind="warn">{t(gistRiskKey)}</Banner>}
         {/* 合并动作行：左侧拉取 / 推送 / 先看差异；右侧快照下拉 + 刷新 + 连接自检 */}
@@ -227,14 +179,6 @@ export function SyncChannelCard({
           >
             {computeSyncButtons(busy, true, uiT).pushLabel}
           </Button>
-          <Button
-            variant="ghost"
-            disabled={busyAny || waitForWorkdir}
-            aria-busy={waitForWorkdir || undefined}
-            onClick={handlers.onOpenDiff}
-          >
-            {t('syncflow.previewDiff')}
-          </Button>
           <span className={css.statusSpacer} />
           <span className={css.pickerAction}>
             <Select
@@ -257,7 +201,7 @@ export function SyncChannelCard({
         </div>
         {/* 同步在途活动条（拿到 v2 真实 done/total 时显示计数与取消） */}
         {syncPhase !== null && (
-          <SyncActivityBar phase={syncPhase} t={t} progress={progress} onCancel={onCancelSync} cancelling={cancelPending} />
+          <SyncActivityBar phase={syncPhase} t={t} />
         )}
         {/* Git 工作副本：正常态由组件自隐，仅异常/刚重建时在动作行下方以单行提示/告警条出现 */}
         {channel === 'git' && (

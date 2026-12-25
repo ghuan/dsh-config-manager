@@ -1,5 +1,5 @@
 /**
- * `dsh-config-manager/schema` 的运行时入口（`exports["./schema"]`）。
+ * `dsh-sync-lite/schema` 的运行时入口（`exports["./schema"]`）。
  *
  * 定位：**零 DSH 依赖、零 `node:` 依赖**的 schema 公共面。第三方在不安装
  * 任何 `@deepseek-ai/*`、React 或 Node 内建模块的前提下，即可：
@@ -14,7 +14,7 @@
  *
  * 为什么需要它：此前的 `exports["./schema"]` 指向 `./lib/schema/types.js`，而 `types.ts`
  * 是**纯类型文件**——编译产物是一个**空模块**（运行时零导出）。第三方
- * `import('dsh-config-manager/schema')` 只会拿到 `{}`，`CURRENT_SCHEMA_VERSION` 等
+ * `import('dsh-sync-lite/schema')` 只会拿到 `{}`，`CURRENT_SCHEMA_VERSION` 等
  * 版本工具**在包外无法导入**（它们定义在 `./versions.ts`，不在任何 exports 映射内）。
  * 本文件把 `./schema` 变成真实可用的运行时入口。
  *

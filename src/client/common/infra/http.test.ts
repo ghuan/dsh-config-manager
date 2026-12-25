@@ -285,7 +285,7 @@ test('http-17 uploadBinary：提供 onProgress 且存在 XMLHttpRequest 时上�
   test.after(() => { (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = origXhr; });
 
   const res = await uploadBinary<{ zipPath: string }>(
-    '/api/dsh-config-manager/upload?name=a.zip',
+    '/api/dsh-sync-lite/upload?name=a.zip',
     new Blob(['zip']),
     zhUiT,
     { onProgress: (p) => { percents.push(p); } },
@@ -313,7 +313,7 @@ test('http-18 uploadBinary：signal 取消时中止 XHR 并抛出 AbortError', a
 
   const ac = new AbortController();
   const promise = uploadBinary(
-    '/api/dsh-config-manager/upload?name=a.zip',
+    '/api/dsh-sync-lite/upload?name=a.zip',
     new Blob(['zip']),
     zhUiT,
     { signal: ac.signal, onProgress: () => {} },

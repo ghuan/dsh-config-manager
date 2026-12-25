@@ -1,7 +1,7 @@
-# dsh-config-manager bundle patch: inserts the dual-face plugin row into the
+# dsh-sync-lite bundle patch: inserts the dual-face plugin row into the
 # web profile roster. Applied as a profile bundle layer (the `dsh.bundle.patch`
 # manifest field in package.json) over dsh-base; activate with
-#   dsh plugin --profile <name> add dsh-config-manager        # published
+#   dsh plugin --profile <name> add dsh-sync-lite        # published
 #   dsh plugin --profile <name> add link:<abs-or-~-path>      # local dev
 # (the CLI forwards to pnpm inside the profile directory).
 #
@@ -10,12 +10,12 @@
 # manifest carries `dsh.bundle.patch` (package.json does — it points at this
 # file); without that field the CLI treats the package as a plain dependency
 # and warns. So this file plus the package.json `dsh.bundle.patch` key are
-# what make dsh-config-manager a real bundle.
+# what make dsh-sync-lite a real bundle.
 #
 # Format mirrors @linxin666/dsh-ssh/cordis.patch.yml exactly (verified
 # against the installed dsh-ssh@0.1.12): a bare plugin row by package name —
 # the node half (exports ".") runs in the host process (backup/export/import
-# engine, /api/dsh-config-manager routes, agent tools), and the `dsh.client`
+# engine, /api/dsh-sync-lite routes, agent tools), and the `dsh.client`
 # declaration in package.json makes the browser half (exports "./client")
 # load in the web GUI.
 #
@@ -42,4 +42,4 @@
 #   llm-pi-ai    (settings.yaml section) -> @deepseek-ai/dsh-llm-pi-ai
 - insert:
     - id: config-manager
-      name: 'dsh-config-manager'
+      name: 'dsh-sync-lite'

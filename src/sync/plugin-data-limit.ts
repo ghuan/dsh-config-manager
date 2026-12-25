@@ -14,10 +14,9 @@
  * 放在任一实现文件里都会让另一侧反向依赖执行器。
  */
 import type { SectionId } from '../schema/types.ts'
-import { SYNC_V2_MAX_OBJECT_BYTES } from './v2/contracts.ts'
 
-/** pluginData 单个分区的字节硬上限（= 64 MiB，与对象级闸门同源）。 */
-export const PLUGIN_DATA_SYNC_MAX_BYTES = SYNC_V2_MAX_OBJECT_BYTES
+/** pluginData 单个分区的字节硬上限（= 64 MiB）。 */
+export const PLUGIN_DATA_SYNC_MAX_BYTES = 64 * 1024 * 1024
 
 /** 超限错误码（与 `object-too-large` 并列，绝不混用）。 */
 export const PLUGIN_DATA_TOO_LARGE_CODE = 'plugin-data-too-large' as const

@@ -75,8 +75,8 @@ test('OSS 服务端视角验签：整条同步链路（探桶 / 索引 / 快照 
 
   await transport.upload(sampleSnapshot());
   assert.deepEqual(server.failed, [], '上传阶段所有请求都必须通过服务端验签（含条件写头）');
-  assert.ok(server.objects.has('dsh-config-manager/snap-oss-001.json'), '快照对象落在 <prefix>/<id>.json');
-  assert.ok(server.objects.has('dsh-config-manager/index.json'), '索引对象落在 <prefix>/index.json');
+  assert.ok(server.objects.has('dsh-sync-lite/snap-oss-001.json'), '快照对象落在 <prefix>/<id>.json');
+  assert.ok(server.objects.has('dsh-sync-lite/index.json'), '索引对象落在 <prefix>/index.json');
 
   const listed = await transport.list();
   assert.equal(listed.length, 1);
@@ -161,5 +161,5 @@ test('OSS 服务端视角：验签器照真机拒 If-*（自证盲点回归）',
     },
   );
   assert.deepEqual(server.failed, [], '签名本身仍然有效 —— 拒的是 API 语义，不是签名');
-  assert.ok(!server.objects.has('dsh-config-manager/index.json'), '被拒的索引 PUT 不得落对象');
+  assert.ok(!server.objects.has('dsh-sync-lite/index.json'), '被拒的索引 PUT 不得落对象');
 });

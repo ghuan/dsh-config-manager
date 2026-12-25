@@ -1,5 +1,5 @@
 /**
- * m2: 模块级 run/UI store —— dsh-config-manager 浏览器半的状态中枢。
+ * m2: 模块级 run/UI store —— dsh-sync-lite 浏览器半的状态中枢。
  *
  * 解决的问题（验收 m2-state / m2-refresh / m2-resume）：
  *  - 切 tab / 关面板重开：模块级单例存活于当前 JS 上下文，ExportFlow /
@@ -12,12 +12,11 @@
  *    直到完成/失败，把 RunState.result 回填到 store（m2-resume）。服务端在
  *    刷新/关面板期间继续执行，本 store 只负责重新订阅进度。
  *
- * 低频面板（Snapshots / Sync / Market / About）同样把非敏感 UI 状态镜像进这里：
+ * 低频面板（同步）同样把非敏感 UI 状态镜像进这里：
  *  - ConfigManagerSection 的「当前打开面板」（panel）持久化，刷新后回到原 tab；
- *  - SyncSettingsView / MarketPanel / SnapshotsPanel 把自身状态切片（toXxxStoreSlice）
- *    镜像进 store —— 模块级单例保证「切 tab 不丢」，sessionStorage 白名单保证
- *    「刷新恢复」；同步凭据（token / webdav 密码 / 加密与解密密码）仅内存，
- *    由 toPersistedState 硬性剔除，刷新后清空要求重输。
+ *  - 同步面板把自身状态切片（toSyncStoreSlice）镜像进 store —— 模块级单例保证
+ *    「切 tab 不丢」，sessionStorage 白名单保证「刷新恢复」；同步凭据（token /
+ *    webdav 密码 / 加密与解密密码）仅内存，由 toPersistedState 硬性剔除，刷新后清空。
  *
  * 控制器 rehydrate 说明：ImportWizard 没有公开的 hydrate 入口（m2 约束为只改
  * src/client/、不动 src/ui/），刷新恢复需要把持久化的非敏感快照写回控制器
@@ -29,6 +28,10 @@
  *  - toPersistedState() 用解构白名单剔除敏感字段，即使未来往 LiveState 加字段，
  *    未显式放行也不会落入 sessionStorage；
  *  - runId 为 32-hex 不可猜标识，可安全持久化（/runs + /progress 的查询键）。
+ *
+ * dsh-sync-lite 瘦身版：只剩 导出 / 导入 / 同步 三页所需状态。原 Market /
+ * Profiles（环境）/ Snapshots / Recovery / Library 切片连同「备份调度草稿」
+ * 与「恢复写槽记账」一并移除（对应宿主功能已裁剪）。
  */
 import { ConflictCollector } from '../ui/conflict-view.ts'
 import { effectiveImportPlan, type ImportSelectionState } from '../ui/selection-model.ts'
@@ -49,8 +52,6 @@ import type { ImportStep } from '../ui/types.ts'
 import { isQuickRecommended } from '../ui/types.ts'
 import type { RunProgress } from './common/feedback/progress-view.ts'
 import { mapRunProgress } from './common/feedback/run-progress.ts'
-import type { BackupScheduleDraft } from '../ui/backup-schedule.ts'
-import { beginWriteSlot, endWriteSlot, oldestWrite, type RecoveryWriteSlot } from './recovery/write-slots.ts'
 import type {
   GlobalConflictStrategy, ImportAnalysis, ImportDecisions, ImportPlan, ImportResult,
   ItemResolution, PathMapping,
@@ -58,47 +59,34 @@ import type {
 import type { RunKind, RunState } from '../core/run-registry.ts'
 import type { Manifest, SectionId } from '../schema/types.ts'
 import type { ConfigManagerApi } from './api.ts'
-import type { RestorePlan, RestoreReport } from '../core/restore.ts'
-import type { RestoreChangeSummary } from '../core/snapshot-diff.ts'
-import type {
-  DshProfileCopyResult, DshProfileLaunchResult, DshProfileMeta, DshProfileRunningView, DshProfileTemplate,
-} from '../profiles/dsh-profile-shared.ts'
-import type { MarketListItem, MarketDownloadResult } from '../market/types.ts'
 // 推送/拉取报告与预览视图统一从 sync-api 取：预览的 remoteSnapshotCount 可缺（未知 ≠ 0，ADV2-B-2）
 import type { SyncPullReport, SyncPushPreviewView, SyncPushReport, SyncStartResponse } from './sync/sync-api.ts'
 import type { ChannelSyncState, SyncChannel } from './sync/sync-view.ts'
 import { channelMapOf, DEFAULT_SYNC_SESSIONS_LIMIT, defaultChannelSyncState } from './sync/sync-view.ts'
 import { isRecord } from '../utils/guards.ts'
-
-import type { MyItemEntry } from './market/my-configs-api.ts'
-import type { MyInstallSlice, MyWizardSlice } from './market/my-configs-view.ts'
 import type { SyncConflictResolution } from './sync/sync-view.ts'
-import type { RecoveryPreview, RecoveryStatus, RecoveryVerifyResult } from '../ui/types.ts'
 
 /* ---------------------------------------------------------------- 基础类型 */
 
 /**
- * 一级页面（UI v3 §3.1）：首页 / 产物库 / 同步 / 环境。
+ * 一级页面（瘦身版）：导出 / 导入 / 同步。
  *
- * v3 删掉了三个化石值：`import`（导入是流程不是页面）、`market`（市场退出导航、只由 Task 承载），
- * 并把 v1 的 `overview`/`profiles` 改名为 `home`/`environment`。
- * 旧载荷一律由 parsePersistedState 的映射表迁到新值（docs/archive/2026-10-05-ui-redesign-v3.md §5.1）。
+ * 旧载荷（home/library/sync/environment 等四个页面模型与更早的一切旧值）由
+ * parsePersistedState 的映射表迁到这三个值（认不出的值一律落导出页）。
  */
-export type PanelId = 'home' | 'library' | 'sync' | 'environment'
+export type PanelId = 'export' | 'import' | 'sync'
 
 /**
- * 流程任务层（UI v2 §5.8）：导出/导入/逛市场/发布市场这些**多阶段向导**不再占二级页签，
- * 由内容区上的侧滑面板承载；活动/历史/关于三种只读视图也并入同一个面板（§5.9）。
- *
- * 判据：多阶段向导 → Task；单次决策 + 报告 → Modal（恢复/咨询/查看对比仍是弹窗）。
+ * 流程任务层：导出/导入这两个**多阶段向导**不再占二级页签，
+ * 由内容区上的侧滑面板承载；「运行中心」（runs）是只读视图，同样并入该面板。
  */
-export type TaskKind = 'export' | 'import' | 'market' | 'runs' | 'history' | 'about' | 'sync-merge'
+export type TaskKind = 'export' | 'import' | 'runs'
 
 export interface TaskState {
   kind: TaskKind
   /** 发起它的页面：面板只在 `panel === origin` 时渲染（切走收起、切回续做） */
   origin: PanelId
-  /** 可选入参（如「从某个备份文件导入」的 zipPath） */
+  /** 可选入参（保留给未来的任务载荷；当前三个 kind 都不用） */
   payload?: unknown
 }
 
@@ -125,7 +113,7 @@ export function defaultExportSelection(): SectionId[] {
     .map((c) => c.id)
 }
 
-/* -------------------------------------------- 低频面板切片（Sync/Market/Snapshots） */
+/* ------------------------------------------------------ 同步面板切片 */
 
 /**
  * 同步面板的运行时切片 = 非敏感 UI 状态 + 仅内存的敏感字段。
@@ -133,8 +121,8 @@ export function defaultExportSelection(): SectionId[] {
  * sessionStorage 白名单保证「刷新恢复」；敏感字段（token/webdav 密码/加密与解密密码）
  * 由 toPersistedState 硬性剔除，刷新后清空、要求重输。
  *
- * git/webdav 通道各自独立的设置（自动同步、同步模式、加密、快照）放在 byChannel 内，
- * 两通道互不干扰；push/pull 报告与差异确认会话等瞬态结果保持全局（作用于当前操作通道）。
+ * 各通道独立的设置（同步模式、加密、快照）放在 byChannel 内，互不干扰；
+ * push/pull 报告与差异确认会话等瞬态结果保持全局（作用于当前操作通道）。
  */
 export interface SyncStoreSlice {
   channel: SyncChannel
@@ -150,11 +138,9 @@ export interface SyncStoreSlice {
   /** 仅内存：成功后清空，绝不持久化/回显 */
   webdavPassword: string
   /**
-   * **每条通道**各自独立的设置状态（自动同步、同步模式、加密、快照）。
+   * **每条通道**各自独立的设置状态（同步模式、加密、快照）。
    *
-   * 键集合从 `SYNC_CHANNELS` 派生（`SyncChannel` 类型 + `channelMapOf` 构造）—— 这里曾是全仓
-   * 最后一处手维护的通道清单；手写 `{ git, webdav }` 的表现是加通道时**静默漏一项**，
-   * 而漏掉的那一项要等到某人索引它时才会炸，离现场往往很远。
+   * 键集合从 `SYNC_CHANNELS` 派生（`SyncChannel` 类型 + `channelMapOf` 构造）。
    */
   byChannel: Record<SyncChannel, ChannelSyncState>
   /**
@@ -205,7 +191,7 @@ export type PersistedChannelSyncState = Omit<
   | 'encryptPassword' | 'encryptPasswordConfirm' | 'decryptPassword' | 'encryptPasswordSaved' | 'decryptPasswordSaved'
   // issue #59：读失败诊断是远端**当下**的状态，不是用户配置 —— 不落盘（下次 list 重新得到）
   | 'unreadableSnapshots'
-  // 恢复对象页的时间线列表是远端当下事实（首开重新读取），不落盘。
+  // v2 时间线已随 v2 引擎移除（防御性 Omit 保留：旧载荷不带该字段）
   | 'v2Snapshots'
 >
 
@@ -214,186 +200,6 @@ export type PersistedSyncState = Omit<SyncStoreSlice, 'token' | 'webdavPassword'
   /** 每条通道的持久化状态（键集合同样从 `SyncChannel` 派生 = `SYNC_CHANNELS`） */
   byChannel: Record<SyncChannel, PersistedChannelSyncState>
 }
-
-/**
- * 配置市场面板的切片（无敏感字段：市场端点无任何 secret 输入；detail.zipPath 为宿主
- * 受控临时文件路径，非密钥）。持久化形状与运行时形状一致。
- */
-export interface MarketStoreSlice {
-  /** 市场面板子视图（设计 §4.6：「浏览市场 / 我的配置」；低频面板镜像，切 tab/刷新不丢） */
-  subView: 'browse' | 'myconfigs'
-  search: string
-  category: string
-  /** 分区筛选（P2-⑭：按包含的分区过滤已缓存条目；空 = 不限；切 tab/刷新不丢） */
-  sectionFilter: string
-  /** 来源筛选（2026-08-21：全部 / 官方 / 个人；切 tab/刷新不丢） */
-  source: 'all' | 'official' | 'personal'
-  /** 排序键（2026-08-21：默认 / 最新更新 / ⭐ 最多 / 名称；切 tab/刷新不丢） */
-  sortKey: 'default' | 'updatedAt' | 'stars' | 'name'
-  /** 最近一次 browse 的条目列表（切 tab/刷新后免重拉；host 缓存状态下次 browse 时合并） */
-  items: MarketListItem[]
-  /** 条目详情（下载 + 校验 + dry-run 预览；zipPath 指向宿主 tmpDir，懒 GC 10 分钟） */
-  detail: MarketDownloadResult | null
-  /**
-   * 条目级勾选（与导入页同一个 Selection；绑 zipPath 失效 —— 换条目回落默认全选）。
-   * 原「逐分区批准表」approvals 已删除（市场通道与导入页同一套语义）。
-   */
-  selectionState: ImportSelectionState | null
-  /** 逐项冲突决策（keepCurrent / useImported；市场条目覆盖本机已有内容时用） */
-  conflictResolutions: Record<string, ItemResolution>
-  importResult: ImportResult | null
-  error: string | null
-  loadError: string | null
-  /** 我的配置子视图：已上传条目（null = 尚未加载；切 tab/刷新后免重拉） */
-  myItems: MyItemEntry[] | null
-  /** 我的配置子视图：列表加载错误（已 redact 文本；null = 无） */
-  myItemsError: string | null
-  /** 我的配置子视图：上传/更新向导持久化切片（仅非敏感字段；null = 未开始或已完成，见 my-configs-view.ts MyWizardSlice） */
-  myWizard: MyWizardSlice | null
-  /** 我的配置子视图：装回本地（下载+逐分区批准+导入结果）持久化切片（仅非敏感；null = 未开始或已关闭） */
-  myInstall: MyInstallSlice | null
-  /** 我的配置子视图：删除确认弹窗的目标条目 id（非敏感；切 tab/刷新不丢，用户可见的确认态） */
-  myConfirmDeleteId: string | null
-}
-
-/** 快照恢复面板的切片（无敏感字段；快照列表本身可随时重载，不持久化）。
- *  running 为「内存切片瞬态」：切 tab 由模块级单例保留、刷新时被 toPersistedState
- *  白名单剔除 —— 恢复是否仍在执行以宿主 RunRegistry（/runs + /progress）为权威，
- *  刷新后经 resume() 重新发现；浏览器持久化绝不作为 destructive operation 的状态源。 */
-/**
- * 档案面板的运行时切片。**面板组件自持的状态必须是这里的子集**（PanelState = 本切片）——
- * 每条字段都随模块级单例跨挂载存活，这就是「切页签不丢」的全部机制；组件里另起 useState
- * 的字段一律会在切页签时归零（真机 bug：启动/停止的 loading 一卸载就没了，用户以为没点上而重复点）。
- *
- * 两层语义（与 run-store 其余切片一致）：
- *  - **可持久化**（非敏感 + 刷新后仍有意义）：列表视图与新建表单草稿；
- *  - **内存瞬态**（`toPersistedState` 显式剔除）：进行中的操作、弹窗目标、启动回执。
- *    为什么不落 sessionStorage：发起请求的那个页面已随刷新销毁，重放一个永远等不到回执的
- *    spinner 只会骗人（列表/运行态刷新后由 `GET /profiles` 重取，宿主才是权威）。
- */
-export interface ProfilesStoreSlice {
-  /** 档案列表（null = 尚未加载） */
-  profiles: DshProfileMeta[] | null
-  /** 在跑的实例（台账 ∪ 心跳；UI 据此把「启动」换成「停止」/禁用为「当前运行」） */
-  running: DshProfileRunningView[]
-  /** 当前运行中的档案名（null = 尚未加载） */
-  current: string | null
-  /** 新建可用的起步模板（宿主数据，随 `GET /profiles` 重取；不落盘） */
-  templates: DshProfileTemplate[]
-  /** 详情目标档案名（弹窗展开项；原文不在这里 —— 挂载后按名重取） */
-  selectedName: string | null
-  /** 已 redact 的错误文本（面板级 actionError） */
-  error: string | null
-  loadError: string | null
-  /** 新建表单草稿（切页签保留；非敏感可持久化） */
-  createName: string
-  createTemplate: string
-  /** 新建进行中（内存瞬态） */
-  creating: boolean
-  /** 重命名会话：目标档案名 + 输入草稿 + 进行中（内存瞬态） */
-  renameTargetName: string | null
-  renameValue: string
-  renaming: boolean
-  /** 删除会话：目标档案名 + 「当前档案已确认」勾选 + 进行中（内存瞬态） */
-  deleteTargetName: string | null
-  deleteCurrentConfirmed: boolean
-  deleting: boolean
-  /** 「启动该档案」进行中的档案名（null = 空闲；内存瞬态） */
-  launching: string | null
-  /** 「停止该档案」进行中的档案名（null = 空闲；内存瞬态） */
-  stopping: string | null
-  /** 待确认停止的实例档案名（null = 未打开确认框；内存瞬态） */
-  stopTargetName: string | null
-  /** 最近一次启动回执（内存瞬态：`url` 带认证 token，绝不落盘） */
-  launchResult: DshProfileLaunchResult | null
-  /** 非 Web 形态被点「启动」→ 就地给终端命令的档案名（内存瞬态） */
-  launchBlocked: string | null
-  /** 复制会话：源档案名 + 副本名草稿 + 是否连 node_modules 一起拷 + 进行中（内存瞬态） */
-  copyTargetName: string | null
-  copyValue: string
-  copyIncludeModules: boolean
-  copying: boolean
-  /** 最近一次复制回执（内存瞬态：带 warnings，UI 据此给出安装命令；不落盘） */
-  copyResult: DshProfileCopyResult | null
-  /**
-   * 环境页子视图：健康（maintenance，主视图）/ 档案（list）/ 空间（space）。
-   * 它是**切片字段而不是组件私有 state**：命令面板（`maintenance.open` / `recovery.open`）
-   * 与 SAFE MODE 横幅只能写 store，却都要**直达**健康（维护与诊断）子视图（§4.4）。
-   */
-  subView: 'maintenance' | 'list' | 'space'
-}
-
-export interface SnapshotsStoreSlice {
-  selectedId: string | null
-  plan: RestorePlan | null
-  /** git 风格预览的变更统计（与 plan 同源；切 tab/刷新后仍能显示行数，null = 旧宿主未返回） */
-  changeSummary: RestoreChangeSummary | null
-  /** 真实恢复执行中（瞬态；宿主 /runs 是权威来源，本字段只是镜像） */
-  running: boolean
-  report: RestoreReport | null
-  actionError: string | null
-  error: string | null
-  /** 定时备份设置草稿（未保存修改切 tab / 刷新保留；null = 无草稿，以宿主配置为准） */
-  backupDraft: BackupScheduleDraft | null
-}
-
-/**
- * Recovery 面板的运行时切片（Phase 5 §10.4）。
- * status/preview/verifyResult 为非敏感可持久化（切 tab/刷新恢复）；running 为
- * 「内存切片瞬态」：切 tab 由模块级单例保留、刷新时被 toPersistedState 白名单剔除
- * —— 恢复是否仍在执行以宿主 RunRegistry（/runs + /progress）为权威，刷新后经
- * resume() 重新发现；浏览器持久化绝不作为 destructive operation 的状态源。
- */
-/**
- * 产物库切片（UI v2 §6）：来源筛选 / 搜索词 / 排序 / 展开的行。
- *
- * **四项全部非敏感**（都是界面偏好，不含任何路径以外的用户数据），所以整体可持久化。
- * 展开的是哪一行也要留住 —— 用户切到同步页看一眼再回来，不该发现自己展开的行又合上了。
- */
-import type { ArtifactKind } from '../ui/artifact-view.ts'
-
-export interface LibraryStoreSlice {
-  /** 来源筛选；null = 全部。**值域用「行 kind」而不是 '_all' 这类合成值** —— 少一套映射 */
-  sourceFilter: ArtifactKind | null
-  query: string
-  sort: 'time' | 'name'
-  /** 当前展开的行 key（`<kind>:<id>`）；null = 全合上 */
-  expandedKey: string | null
-  /**
-   * 「一键导入」请求（v3 从 `snapshots.importBackup` 迁来，属产物库而非快照面板）：
-   * 产物库行点「导入」→ 开导入 Task，向导挂载时消费。**一次性内存瞬态，不落盘。**
-   *  `containerType` 来自备份文件列表（issue #55）：加密容器必须先解锁再分析。
-   */
-  pendingZip: { zipPath: string; name: string; containerType?: 'zip' | 'encrypted' } | null
-}
-
-export interface RecoveryStoreSlice {
-  /** GET /recovery/status 结果（incidents + running；非敏感可持久化） */
-  status: RecoveryStatus | null
-  /** 当前选中 incident 的 operationId（非敏感可持久化） */
-  selectedOperationId: string | null
-  /** 当前选中 incident 的只读 preview（非敏感可持久化） */
-  preview: RecoveryPreview | null
-  /** 最近一次 verify 结果（非敏感可持久化） */
-  verifyResult: RecoveryVerifyResult | null
-  /** 恢复执行中（内存切片瞬态：切 tab 保留、刷新清空；宿主 /runs 是权威） */
-  running: boolean
-  /** 已 redact 的错误文本 */
-  error: string | null
-  actionError: string | null
-  /** 在飞的**短写盘**动作（env-I11 族级互斥，可多族并行；族表与转换在 `recovery/write-slots.ts`）。内存瞬态，不进落盘白名单。 */
-  writes: RecoveryWriteSlot[]
-  /** 兼容字段：最早那个在飞动作（`ConfigManagerSection` 按 `!== null` 判），恒等于 `writes[0]`。 */
-  write: { key: string; startedAt: number } | null
-}
-
-/**
- * recovery 切片的**落盘形状** = `RecoveryStoreSlice` 去掉 `write`（内存瞬态）。
- *
- * 单独起类型而不是在 `toPersistedState()` 里补 `write: null`：类型本身就是证据 ——
- * 「这个字段不该进 sessionStorage」写在形状里，将来谁往白名单里加都会先撞上它。
- */
-export type PersistedRecoveryState = Omit<RecoveryStoreSlice, 'write' | 'writes'>
 
 /* ------------------------------------------------- 持久化（非敏感）状态形状 */
 
@@ -435,13 +241,8 @@ export interface PersistedImportState {
   /**
    * select 步骤已选备份文件的**字节数**（`File.size`；非敏感，null = 不知道）。
    *
-   * 为什么必须进切片而不是留在控制器：分析步要显示「体积」，而切页签会重挂面板 ——
-   * 控制器私有 state 一丢，就会出现「分区数与条目数都在、体积没了」的半截事实。
-   *
    * **只用于显示**：不参与任何校验、限额或分支判断（有它没它，流程完全一样）；
    * 渲染必须经 `formatBytes()` 格式化，绝不把裸字节数写给用户看。
-   * 三条来源：① 浏览器选文件（`File.size`）② 产物库「导入」入口（磁盘上的文件，未知 → null）
-   * ③ 旧持久化载荷（缺字段 → null）。
    */
   selectedSize: number | null
   /** 上传文件是否为整体加密备份容器（非敏感；UI 据此先进入解密容器阶段再分析） */
@@ -463,8 +264,7 @@ export interface PersistedImportState {
   importSelection: ImportSelectionState | null
   /**
    * 会话格式处置开关（T1）：'abort'（缺省，计划阶段阻断）/ 'skip'（这些会话默认不勾选）/
-   * 'guide'（不改行为，只给指引）。非敏感的用户决策，跟着导入流程一起持久化 ——
-   * 组件卸载（切页签）后必须保留，否则用户回到确认页会看到与选择模型不一致的处置。
+   * 'guide'（不改行为，只给指引）。非敏感的用户决策，跟着导入流程一起持久化。
    */
   sessionFormatDisposition: SessionFormatDisposition
   uploading: boolean
@@ -474,19 +274,14 @@ export interface PersistedImportState {
   runId: string | null
 }
 
-/** 刷新恢复的顶层持久化状态（v1 结构版本；旧载荷缺新字段时回退默认）。 */
+/** 刷新恢复的顶层持久化状态（瘦身版结构版本；旧载荷缺新字段时回退默认）。 */
 export interface PersistedState {
   v: 1
-  /** 当前页面（旧载荷可能为 null 或旧值，parse 一律迁移到 v3 的 4 个页面之一） */
+  /** 当前页面（旧载荷一律迁移到三页之一） */
   panel: PanelId | null
   export: PersistedExportState
   import: PersistedImportState
   sync: PersistedSyncState
-  market: MarketStoreSlice
-  snapshots: SnapshotsStoreSlice
-  profiles: ProfilesStoreSlice
-  recovery: PersistedRecoveryState
-  library: LibraryStoreSlice
 }
 
 /* --------------------------------------- 运行时状态（含仅内存的敏感字段） */
@@ -539,19 +334,14 @@ export interface ImportLiveState extends PersistedImportState {
 /** store 的完整运行时快照（getSnapshot 返回；含敏感字段，仅供组件读取）。 */
 export interface StoreState {
   v: 1
-  /** 当前页面（v3：home / library / sync / environment；非 null） */
+  /** 当前页面（瘦身版：export / import / sync；非 null） */
   panel: PanelId
   export: ExportLiveState
   import: ImportLiveState
   sync: SyncStoreSlice
-  market: MarketStoreSlice
-  snapshots: SnapshotsStoreSlice
-  profiles: ProfilesStoreSlice
-  recovery: RecoveryStoreSlice
-  library: LibraryStoreSlice
   /**
-   * 流程任务层（UI v2 §5.8）：**不持久化**。
-   * 发起它的页面已随刷新销毁，重放一个空白向导只会骗人（与档案面板「进行中态不落 sessionStorage」同一条理由）。
+   * 流程任务层：**不持久化**。
+   * 发起它的页面已随刷新销毁，重放一个空白向导只会骗人。
    */
   task: TaskState | null
 }
@@ -562,11 +352,6 @@ export interface StorePatch {
   export?: Partial<ExportLiveState>
   import?: Partial<ImportLiveState>
   sync?: Partial<SyncStoreSlice>
-  market?: Partial<MarketStoreSlice>
-  snapshots?: Partial<SnapshotsStoreSlice>
-  profiles?: Partial<ProfilesStoreSlice>
-  recovery?: Partial<RecoveryStoreSlice>
-  library?: Partial<LibraryStoreSlice>
   /** 整块替换（`null` 表示关闭面板）；不做 Partial 合并 —— 任务没有「改一半」的语义 */
   task?: TaskState | null
 }
@@ -653,146 +438,16 @@ function defaultSyncState(): SyncStoreSlice {
   }
 }
 
-function defaultMarketState(): MarketStoreSlice {
-  return {
-    subView: 'browse',
-    search: '',
-    category: '',
-    sectionFilter: '',
-    source: 'all',
-    sortKey: 'default',
-    items: [],
-    detail: null,
-    selectionState: null,
-    conflictResolutions: {},
-    importResult: null,
-    error: null,
-    loadError: null,
-    myItems: null,
-    myItemsError: null,
-    myWizard: null,
-    myInstall: null,
-    myConfirmDeleteId: null,
-  }
-}
-
-function defaultSnapshotsState(): SnapshotsStoreSlice {
-  return {
-    selectedId: null,
-    plan: null,
-    changeSummary: null,
-    running: false,
-    report: null,
-    actionError: null,
-    error: null,
-    backupDraft: null,
-  }
-}
-
-function defaultProfilesState(): ProfilesStoreSlice {
-  return {
-    profiles: null,
-    running: [],
-    current: null,
-    templates: [],
-    selectedName: null,
-    error: null,
-    loadError: null,
-    createName: '',
-    createTemplate: 'base',
-    creating: false,
-    renameTargetName: null,
-    renameValue: '',
-    renaming: false,
-    deleteTargetName: null,
-    deleteCurrentConfirmed: false,
-    deleting: false,
-    launching: null,
-    stopping: null,
-    stopTargetName: null,
-    launchResult: null,
-    launchBlocked: null,
-    copyTargetName: null,
-    copyValue: '',
-    copyIncludeModules: true,
-    copying: false,
-    copyResult: null,
-    subView: 'maintenance',
-  }
-}
-
-/** 档案条目形状守卫（旧「配置档案」载荷的 ProfileMeta 结构不同，必须丢弃而不是照单渲染）。 */
-function isDshProfileMetaLite(value: unknown): value is DshProfileMeta {
-  if (typeof value !== 'object' || value === null) return false
-  const v = value as Record<string, unknown>
-  return typeof v['name'] === 'string' && typeof v['dir'] === 'string' && Array.isArray(v['bundles'])
-}
-
-/** 持久化载荷归一：只接受新形态字段，缺失/旧形态一律回默认值。 */
-export function normalizeProfilesSlice(raw: unknown): ProfilesStoreSlice {
-  const base = defaultProfilesState()
-  if (typeof raw !== 'object' || raw === null) return base
-  const r = raw as Record<string, unknown>
-  const list = Array.isArray(r['profiles']) ? (r['profiles'] as unknown[]).filter(isDshProfileMetaLite) : null
-  // running 是**机器本地瞬态**（pid 只在本次开机有意义）：不从持久化载荷恢复，刷新后由 /profiles 重取。
-  // 进行中的操作 / 弹窗目标 / 启动回执同样是瞬态（发起请求的页面已随刷新销毁）：只恢复
-  // 「磁盘上仍有意义」的列表视图与表单草稿，其余一律回默认（`...base` 已给出默认值）。
-  return {
-    ...base,
-    profiles: list,
-    running: [],
-    // templates 是宿主侧数据（每次 load 重取），不进持久化载荷
-    templates: [],
-    current: typeof r['current'] === 'string' ? r['current'] : null,
-    selectedName: typeof r['selectedName'] === 'string' ? r['selectedName'] : null,
-    error: typeof r['error'] === 'string' ? r['error'] : null,
-    loadError: typeof r['loadError'] === 'string' ? r['loadError'] : null,
-    createName: typeof r['createName'] === 'string' ? r['createName'] : '',
-    createTemplate: typeof r['createTemplate'] === 'string' && r['createTemplate'] !== ''
-      ? r['createTemplate']
-      : base.createTemplate,
-    // 只接受三个已知取值（旧载荷 'profiles' 迁至 'list'，脏数据一律回主视图 'maintenance'）
-    subView: r['subView'] === 'list' || r['subView'] === 'profiles'
-      ? 'list'
-      : r['subView'] === 'space'
-        ? 'space'
-        : 'maintenance',
-  }
-}
-
-function defaultRecoveryState(): RecoveryStoreSlice {
-  return {
-    status: null,
-    selectedOperationId: null,
-    preview: null,
-    verifyResult: null,
-    running: false,
-    error: null,
-    actionError: null,
-    writes: [],
-    write: null,
-  }
-}
-
-function defaultLibraryState(): LibraryStoreSlice {
-  return { sourceFilter: null, query: '', sort: 'time', expandedKey: null, pendingZip: null }
-}
-
 function defaultState(): StoreState {
   return {
     v: 1,
     // 流程任务层默认关闭（不持久化，见 StoreState.task）
     task: null,
-    // v3：默认打开首页
-    panel: 'home',
+    // 瘦身版：默认打开导出页
+    panel: 'export',
     export: defaultExportState(),
     import: defaultImportState(),
     sync: defaultSyncState(),
-    market: defaultMarketState(),
-    snapshots: defaultSnapshotsState(),
-    profiles: defaultProfilesState(),
-    recovery: defaultRecoveryState(),
-    library: defaultLibraryState(),
   }
 }
 
@@ -832,96 +487,6 @@ export function toSyncStoreSlice(s: SyncStoreSlice): SyncStoreSlice {
   }
 }
 
-/** 从市场视图状态提取切片（结构兼容：传入 MarketUiState 亦可）。 */
-export function toMarketStoreSlice(s: MarketStoreSlice): MarketStoreSlice {
-  return {
-    subView: s.subView,
-    search: s.search,
-    category: s.category,
-    sectionFilter: s.sectionFilter,
-    source: s.source,
-    sortKey: s.sortKey,
-    items: s.items,
-    detail: s.detail,
-    selectionState: s.selectionState,
-    conflictResolutions: s.conflictResolutions,
-    importResult: s.importResult,
-    error: s.error,
-    loadError: s.loadError,
-    myItems: s.myItems,
-    myItemsError: s.myItemsError,
-    myWizard: s.myWizard,
-    myInstall: s.myInstall,
-    myConfirmDeleteId: s.myConfirmDeleteId,
-  }
-}
-
-/** 从快照面板状态提取切片（结构兼容：传入 PanelState 亦可）。 */
-export function toSnapshotsStoreSlice(s: SnapshotsStoreSlice): SnapshotsStoreSlice {
-  return {
-    selectedId: s.selectedId,
-    plan: s.plan,
-    changeSummary: s.changeSummary,
-    running: s.running,
-    report: s.report,
-    actionError: s.actionError,
-    error: s.error,
-    backupDraft: s.backupDraft,
-  }
-}
-
-/**
- * 从档案面板状态提取切片（**结构完全一致**：PanelState = ProfilesStoreSlice）。
- * 逐字段显式列出而不是 `{...s}`：任何新增字段若漏在这里，切页签就会丢它 ——
- * `run-store.test.ts` 的键集合断言会钉住这一点。
- */
-export function toProfilesStoreSlice(s: ProfilesStoreSlice): ProfilesStoreSlice {
-  return {
-    profiles: s.profiles,
-    running: s.running,
-    current: s.current,
-    templates: s.templates,
-    selectedName: s.selectedName,
-    error: s.error,
-    loadError: s.loadError,
-    createName: s.createName,
-    createTemplate: s.createTemplate,
-    creating: s.creating,
-    renameTargetName: s.renameTargetName,
-    renameValue: s.renameValue,
-    renaming: s.renaming,
-    deleteTargetName: s.deleteTargetName,
-    deleteCurrentConfirmed: s.deleteCurrentConfirmed,
-    deleting: s.deleting,
-    launching: s.launching,
-    stopping: s.stopping,
-    stopTargetName: s.stopTargetName,
-    launchResult: s.launchResult,
-    launchBlocked: s.launchBlocked,
-    copyTargetName: s.copyTargetName,
-    copyValue: s.copyValue,
-    copyIncludeModules: s.copyIncludeModules,
-    copying: s.copying,
-    copyResult: s.copyResult,
-    subView: s.subView,
-  }
-}
-
-/** 从 recovery 面板状态提取切片（结构兼容：传入 PanelState 亦可）。 */
-export function toRecoveryStoreSlice(s: RecoveryStoreSlice): RecoveryStoreSlice {
-  return {
-    status: s.status,
-    selectedOperationId: s.selectedOperationId,
-    preview: s.preview,
-    verifyResult: s.verifyResult,
-    running: s.running,
-    error: s.error,
-    actionError: s.actionError,
-    writes: s.writes,
-    write: s.write,
-  }
-}
-
 /* --------------------------------- 落盘投影：默认拒绝 + 显式放行 + 值级脱敏 */
 
 // 值级脱敏的实现已下沉到 run-store-redact.ts（体量棘轮）；这里保持既有导出面。
@@ -931,16 +496,14 @@ import { redactPersistedValue } from './run-store-redact.ts'
 /**
  * 持久化投影（**默认拒绝、显式放行**）：只有下面**逐字段列出**的字段会落入 sessionStorage。
  *
- * 为什么改成显式清单（P0-9）：旧实现是「剔除已知敏感字段 + 其余 `...rest` 原样落盘」——默认放行，
- * 往切片加敏感字段会静默落盘（注释却写着「未显式放行不会落盘」，评审不会看这里）；现在新增字段
- * **默认不落盘**，要落盘必须在这张清单里显式加一行（run-store.test.ts 有清单断言兜底）。
- * 宿主下发的载荷（import 的 plan/analysis/result、snapshots.plan、sync.confirmSession、market.detail）
+ * 新增字段**默认不落盘**，要落盘必须在这张清单里显式加一行。
+ * 宿主下发的载荷（import 的 plan/analysis/result、sync.confirmSession）
  * 落盘前统一过 `redactPersistedValue()` —— 脱敏不再只是渲染路径的事。
  *
  * 仅内存、绝不落盘：密码类（password/passwordConfirm/secretInputs/decryptPassword/decryptRefs/
  * archiveUnlocked/conflictCollector；同步 token/webdavPassword/加密与解密密码，以及宿主凭据库的
  * 「已保存」布尔投影）；导出结果与进度瞬态（result/downloaded/running/progress/runId）；导入中的
- * 「跳过当前」标记；快照/恢复的 running 与「一键导入」请求。
+ * 「跳过当前」标记。
  */
 export function toPersistedState(state: StoreState): PersistedState {
   const exp = state.export
@@ -1027,98 +590,6 @@ export function toPersistedState(state: StoreState): PersistedState {
       error: sync.error,
       loadError: sync.loadError,
     },
-    market: {
-      subView: state.market.subView,
-      search: state.market.search,
-      category: state.market.category,
-      sectionFilter: state.market.sectionFilter,
-      source: state.market.source,
-      sortKey: state.market.sortKey,
-      items: state.market.items,
-      detail: redactPersistedValue(state.market.detail),
-      selectionState: state.market.selectionState,
-      conflictResolutions: state.market.conflictResolutions,
-      importResult: redactPersistedValue(state.market.importResult),
-      error: state.market.error,
-      loadError: state.market.loadError,
-      myItems: state.market.myItems,
-      myItemsError: state.market.myItemsError,
-      myWizard: state.market.myWizard,
-      myInstall: state.market.myInstall,
-      myConfirmDeleteId: state.market.myConfirmDeleteId,
-    },
-    snapshots: {
-      selectedId: state.snapshots.selectedId,
-      plan: redactPersistedValue(state.snapshots.plan),
-      changeSummary: state.snapshots.changeSummary,
-      // 快照恢复 running 为内存切片瞬态：不落盘 —— 恢复是否仍在执行以宿主
-      // RunRegistry（/runs + /progress）为权威，刷新后由 resume() 重新发现；
-      // 持久化「running=true」会把浏览器陈旧状态误当成宿主真实状态（P1-1 原则）。
-      running: false,
-      report: redactPersistedValue(state.snapshots.report),
-      actionError: state.snapshots.actionError,
-      error: state.snapshots.error,
-      backupDraft: state.snapshots.backupDraft,
-    },
-    // 档案切片：列表视图与表单草稿非敏感（profile 定义本身不含秘密值）→ 显式放行
-    profiles: {
-      profiles: state.profiles.profiles,
-      // running 不落盘：pid 只在本次开机有意义（重放旧 pid 会把「运行中」判成假的）
-      running: [],
-      current: state.profiles.current,
-      // templates 是宿主侧数据（每次 load 重取）：不落盘，刷新后由 GET /profiles 填回
-      templates: [],
-      selectedName: state.profiles.selectedName,
-      error: state.profiles.error,
-      loadError: state.profiles.loadError,
-      createName: state.profiles.createName,
-      createTemplate: state.profiles.createTemplate,
-      // 进行中的操作 / 弹窗目标 / 启动回执一律不落盘：发起请求的那个页面已随刷新销毁，
-      // 重放一个永远等不到回执的 spinner 只会骗人（切页签不丢由模块级单例承担）；
-      // launchResult 还带认证 token —— 落盘等于把该实例的 RPC 交给任意读 sessionStorage 的脚本
-      creating: false,
-      renameTargetName: null,
-      renameValue: '',
-      renaming: false,
-      deleteTargetName: null,
-      deleteCurrentConfirmed: false,
-      deleting: false,
-      launching: null,
-      stopping: null,
-      stopTargetName: null,
-      launchResult: null,
-      launchBlocked: null,
-      // 复制会话也是「弹窗目标 + 进行中 + 回执」三件瞬态：不落盘（copyValue 与 renameValue 同性质）
-      copyTargetName: null,
-      copyValue: '',
-      copyIncludeModules: true,
-      copying: false,
-      copyResult: null,
-      // 环境页子视图是**视图状态**（不含秘密值），与 snapshots.subTab 同性质 → 放行：
-      // 刷新/重开设置后仍停在用户被命令面板送到的那个子视图
-      subView: state.profiles.subView,
-    },
-    // recovery 切片为非敏感（incidents/preview/verifyResult 无秘密值）；running 为内存
-    // 切片瞬态：不落盘（宿主 RunRegistry 为权威，刷新后由 resume() 重新发现）
-    recovery: {
-      status: state.recovery.status,
-      selectedOperationId: state.recovery.selectedOperationId,
-      preview: state.recovery.preview,
-      verifyResult: state.recovery.verifyResult,
-      running: false,
-      error: state.recovery.error,
-      actionError: state.recovery.actionError,
-      // write（进行中的短写盘动作）**刻意不在这里**：内存瞬态，刷新后由默认值回 null。
-      // 落盘它会让「上一会话正在写」在新会话里变成一条永远不结束的进行中态。
-    },
-    // 产物库：界面偏好落盘；pendingZip 是「一键导入」的一次性瞬态 → 不落盘
-    library: {
-      sourceFilter: state.library.sourceFilter,
-      query: state.library.query,
-      sort: state.library.sort,
-      expandedKey: state.library.expandedKey,
-      pendingZip: null,
-    },
   }
 }
 
@@ -1136,101 +607,26 @@ export function parsePersistedState(raw: string): PersistedState | null {
   const exp = p['export']
   const imp = p['import']
   if (typeof exp !== 'object' || exp === null || typeof imp !== 'object' || imp === null) return null
-  // panel：UI v3 页面模型 —— home / library / sync / environment。
-  // 旧载荷迁移（v3 §5.1）：v1/v2 的一切旧值都在这里收敛；认不出的值一律落首页（绝不丢页面）。
+  // panel：瘦身版三页模型 —— export / import / sync。
+  // 旧载荷迁移：四页模型与更早的一切旧值都在这里收敛；认不出的值一律落导出页（绝不丢面板）。
   const rawPanel = p['panel']
-  const rawSnapshots = isRecord(p['snapshots']) ? p['snapshots'] : null
-  const rawSub = rawSnapshots !== null && typeof rawSnapshots['subTab'] === 'string' ? rawSnapshots['subTab'] : ''
   let panel: PanelId
-  let needMaintenance = false
   switch (rawPanel) {
-    case 'home':
-    case 'library':
+    case 'export':
+    case 'import':
     case 'sync':
-    case 'environment':
       panel = rawPanel as PanelId
       break
-    case 'overview':
-      panel = 'home'
-      break
-    case 'profiles':
-      panel = 'environment'
-      break
-    case 'market':
-      // 市场退出导航（v3）：旧「市场页」落到产物库，并预置「市场产物」筛选
-      panel = 'library'
-      break
-    case 'import':
-    case 'export':
-      // 导入/导出从来都是流程（Task 面板）：旧页面值落到产物库
-      panel = 'library'
-      break
-    case 'snapshots':
-      // v1「备份与快照」页已解散：事故恢复 → 环境·维护与诊断；定时备份 → 首页；其余 → 产物库
-      if (rawSub === 'recovery' || rawSub === 'maintenance') { panel = 'environment'; needMaintenance = true }
-      else if (rawSub === 'schedule') panel = 'home'
-      else panel = 'library'
-      break
-    case 'recovery':
-    case 'lifecycle':
-      // 旧聚合 tab / 已下线的灾备页 → 环境页的「维护与诊断」子视图
-      panel = 'environment'
-      needMaintenance = true
-      break
-    case 'about':
-    case 'history':
-    case 'more':
-      panel = 'home'
-      break
     default:
-      panel = 'home'
+      // home / library / environment / overview / profiles / market / snapshots /
+      // recovery / lifecycle / about / history / more / null … 全部落导出页
+      panel = 'export'
       break
   }
-  // sync/market/snapshots：旧载荷可能缺失 → 默认切片（字段级缺失由 applyPersisted 兜底）
+  // sync：旧载荷可能缺失 → 默认切片（字段级缺失由 applyPersisted 兜底）
   const sync = isRecord(p['sync']) ? p['sync'] as unknown as PersistedSyncState : defaultSyncState()
-  const market = isRecord(p['market']) ? p['market'] as unknown as MarketStoreSlice : defaultMarketState()
-  // snapshots：v1 的 subTab / importBackup 两个已废字段在这里剥离（类型里也已删除）
-  const snapshots: SnapshotsStoreSlice = rawSnapshots !== null
-    ? (() => {
-        const s = { ...rawSnapshots }
-        delete s['subTab']
-        delete s['importBackup']
-        return s as unknown as SnapshotsStoreSlice
-      })()
-    : defaultSnapshotsState()
-  // 环境页子视图：v3 把 v1 的 'profiles' 改名为 'list'（档案列表）；旧值在此迁移
-  const profilesRaw = isRecord(p['profiles']) ? p['profiles'] as unknown as ProfilesStoreSlice : defaultProfilesState()
-  const profiles: ProfilesStoreSlice = {
-    ...profilesRaw,
-    // 旧值 'profiles' → 'list'；'space' 保留；健康/维护视图仍按持久化值恢复（命令面板直达时由 needMaintenance 强制）
-    subView: needMaintenance
-      ? 'maintenance'
-      : profilesRaw.subView === 'list' || (profilesRaw.subView as string) === 'profiles'
-        ? 'list'
-        : profilesRaw.subView === 'space'
-          ? 'space'
-          : 'maintenance',
-  }
-  // recovery.writes / recovery.write 是内存瞬态（`toPersistedState` 不写它们）：新旧载荷都不带，
-  // 这里显式补空值而不是依赖 `undefined` —— 组件读的是 `writes.some(...)`，但默认值归位后切片形状才完整。
-  const recovery: RecoveryStoreSlice = {
-    ...defaultRecoveryState(),
-    ...(isRecord(p['recovery']) ? p['recovery'] as Partial<PersistedRecoveryState> : {}),
-    writes: [],
-    write: null,
-  }
-  const libraryRaw = isRecord(p['library']) ? p['library'] as unknown as LibraryStoreSlice : defaultLibraryState()
-  // 旧 `snapshots.importBackup`（一键导入请求）→ library.pendingZip；该字段从不落盘，仅防御性迁移。
-  // 旧 `panel:'market'` → 产物库并预置「市场产物」筛选（与上面 switch 的分派一致）。
-  const legacyZip = rawSnapshots !== null && isRecord(rawSnapshots['importBackup']) ? rawSnapshots['importBackup'] : null
-  const library: LibraryStoreSlice = {
-    ...libraryRaw,
-    pendingZip: legacyZip !== null ? legacyZip as LibraryStoreSlice['pendingZip'] : null,
-    ...(rawPanel === 'market' ? { sourceFilter: 'market' as const } : {}),
-  }
-  // 旧载荷里的 `more: { moreSub }` 已随抽屉一起废弃：面板是否打开是**瞬态**（v1 也没恢复抽屉），
-  // 所以这里只忽略它，不做任何迁移。
-  return { v: 1, panel, export: exp as PersistedExportState, import: imp as PersistedImportState, sync, market, snapshots, profiles, recovery, library }
+  // 旧载荷里的 market/snapshots/profiles/recovery/library 键：宿主功能已裁剪，这里只忽略不做迁移。
+  return { v: 1, panel, export: exp as PersistedExportState, import: imp as PersistedImportState, sync }
 }
 
 /* ----------------------------------------------------- 控制器 rehydrate */
@@ -1369,8 +765,7 @@ export class RunStore {
    *
    * 为什么需要单开一个入口：`save()` 每次 patch 都会跑持久化白名单，而白名单把密码字段
    * **写成空串**（这是安全不变量，必须保留）—— 于是每次 patch 之后都得把密码重新写回内存，
-   * 否则一次无关的 patch（例如远端快照列表到货）就会把用户正在输入的 webdav 密码清空，
-   * 表现就是「密码框输入几个字符就被自动清空、粘贴也清空、保存按钮闪一下」。
+   * 否则一次无关的 patch（例如远端快照列表到货）就会把用户正在输入的 webdav 密码清空。
    *
    * 只写**内存**（绝不触发持久化）：密码永远不进 sessionStorage/磁盘/日志。
    */
@@ -1434,11 +829,6 @@ export class RunStore {
       export: { ...this.state.export, ...patchObj.export },
       import: { ...this.state.import, ...patchObj.import },
       sync: { ...this.state.sync, ...patchObj.sync },
-      market: { ...this.state.market, ...patchObj.market },
-      snapshots: { ...this.state.snapshots, ...patchObj.snapshots },
-      profiles: { ...this.state.profiles, ...patchObj.profiles },
-      recovery: { ...this.state.recovery, ...patchObj.recovery },
-      library: { ...this.state.library, ...patchObj.library },
       // task 是整块替换：undefined = 不动，null = 关闭面板
       task: patchObj.task !== undefined ? patchObj.task : this.state.task,
     }
@@ -1503,8 +893,8 @@ export class RunStore {
       v: 1,
       // 流程面板不持久化：刷新后一律关闭（见 StoreState.task 的注释）
       task: null,
-      // parsePersistedState 已把旧 null/非法值迁移为具体页面；这里兜底 'home'
-      panel: parsed.panel ?? 'home',
+      // parsePersistedState 已把旧 null/非法值迁移为具体页面；这里兜底 'export'
+      panel: parsed.panel ?? 'export',
       export: {
         ...defaultExportState(),
         ...parsed.export,
@@ -1610,34 +1000,6 @@ export class RunStore {
           }),
         }
       })(),
-      market: { ...defaultMarketState(), ...parsed.market },
-      snapshots: {
-        ...defaultSnapshotsState(),
-        ...parsed.snapshots,
-        // 硬性：恢复执行中为瞬态，绝不从存储恢复（即使旧载荷携带 running=true 也清空）——
-        // 是否仍有恢复在执行以宿主 /runs 为权威，resume() 会重新发现并置 true
-        running: false,
-      },
-      profiles: normalizeProfilesSlice(parsed.profiles),
-      recovery: {
-        ...defaultRecoveryState(),
-        ...parsed.recovery,
-        // 硬性：恢复执行中为瞬态，绝不从存储恢复（即使旧载荷携带 running=true 也清空）——
-        // 是否仍有恢复在执行以宿主 /runs 为权威，resume() 会重新发现并置 true
-        running: false,
-      },
-      // 产物库：非法值归一（筛选来源 / 排序都是窄值域，坏值一律回默认）
-      library: {
-        sourceFilter: parsed.library.sourceFilter === 'snapshot' || parsed.library.sourceFilter === 'backup-file'
-          || parsed.library.sourceFilter === 'remote-snapshot' || parsed.library.sourceFilter === 'market'
-          ? parsed.library.sourceFilter
-          : null,
-        query: typeof parsed.library.query === 'string' ? parsed.library.query : '',
-        sort: parsed.library.sort === 'name' ? 'name' : 'time',
-        expandedKey: typeof parsed.library.expandedKey === 'string' ? parsed.library.expandedKey : null,
-        // 硬性：「一键导入」请求为一次性瞬态，绝不从存储恢复
-        pendingZip: null,
-      },
     }
     // 安全兜底：整体加密备份容器已解锁标志绝不从存储恢复（archiveUnlocked 必为 false）→
     // 刷新后只要仍标记为加密容器且已越过 decrypt-archive 阶段，就强制退回重新解锁。
@@ -1657,9 +1019,6 @@ export class RunStore {
     if (this.state.import.phase === 'confirm' && missing.length > 0) {
       this.state.import.phase = 'secrets'
     }
-    // 加密备份（普通 ZIP 内 secrets.enc，非容器）在旧版本中有独立的解密阶段；
-    // 现在解密密码只在「解锁加密备份」时输入一次（containerEncrypted 场景已由上面的
-    // decrypt-archive 兜底强制退回重新解锁），不再存在 decrypt 阶段，无需此处兜底。
     // 冲突阶段：由恢复后的 plan + 决策重建 collector（刷新后实例必然丢失）
     const imp = this.state.import
     if (imp.phase === 'conflicts' && imp.plan !== null) {
@@ -1787,44 +1146,6 @@ export class RunStore {
         },
       })
     }
-
-    // 快照恢复（P1-1）：宿主 /runs 是「恢复是否仍在执行」的权威来源。
-    // 刷新/重开面板后若存在活跃 restore run → 恢复 running 并轮询 /progress
-    // （结果经 applySettled 回填 report）；持久化的 running 恒为 false（白名单
-    // 剔除），绝不把浏览器陈旧状态当成宿主真实状态。
-    const restoreRun = active.find((r) => r.kind === 'restore')
-    if (restoreRun !== undefined) {
-      resumed = true
-      this.patch({ snapshots: { running: true, actionError: null } })
-      this.pollRun(restoreRun.runId, 'restore')
-    } else if (this.state.snapshots.running) {
-      // 面板镜像显示恢复中，但 host 无活跃 restore run：请求已结束且响应丢失
-      this.patch({
-        snapshots: {
-          running: false,
-          actionError: liveUiT('run.restoreResultLost'),
-        },
-      })
-    }
-
-    // recovery（Phase 5）：宿主 /runs 是「恢复是否仍在执行」的权威来源。
-    // 刷新/重开面板后若存在活跃 recovery run → 恢复 running 并轮询 /progress
-    // （结果经 applySettled 回填 verifyResult）；持久化的 running 恒为 false（白名单
-    // 剔除），绝不把浏览器陈旧状态当成宿主真实状态。
-    const recoveryRun = active.find((r) => r.kind === 'recovery')
-    if (recoveryRun !== undefined) {
-      resumed = true
-      this.patch({ recovery: { running: true, actionError: null } })
-      this.pollRun(recoveryRun.runId, 'recovery')
-    } else if (this.state.recovery.running) {
-      // 面板镜像显示恢复中，但 host 无活跃 recovery run：请求已结束且响应丢失
-      this.patch({
-        recovery: {
-          running: false,
-          actionError: liveUiT('run.restoreResultLost'),
-        },
-      })
-    }
     return resumed
   }
 
@@ -1881,39 +1202,11 @@ export class RunStore {
     this.scheduleWatch(kind, tick, interval)
   }
 
-  /* -------------------------------------------- recovery 短写盘动作（内存瞬态） */
-
-  /**
-   * 登记一个进行中的恢复面板写盘动作（tech-debt #7 + env-I11）：**按族互斥**，同族只允许一个在飞、
-   * 跨族并行；判定与登记在同一同步段内（中间没有 `await`），两次点击不可能同时通过检查。
-   * 族表与槽位转换在 `recovery/write-slots.ts`（本文件有体量棘轮，逻辑不放这里）。
-   */
-  beginRecoveryWrite(key: string, family: string): boolean {
-    const { ok, next } = beginWriteSlot(this.state.recovery.writes ?? [], key, family, Date.now())
-    if (!ok) return false
-    this.patch({ recovery: { writes: next, write: oldestWrite(next) } })
-    return true
-  }
-
-  /**
-   * 清除进行中的写盘动作。**只在 key 匹配时清**：动作的 `finally` 可能晚于下一个动作的
-   * `begin` 到达（例如用户在前一个请求的响应到达前又点了另一个按钮），无条件清空会把
-   * 「正在写」的显示抹掉，让用户以为写完了。
-   */
-  endRecoveryWrite(key: string): void {
-    const next = endWriteSlot(this.state.recovery.writes ?? [], key)
-    if (next === null) return
-    this.patch({ recovery: { writes: next, write: oldestWrite(next) } })
-  }
-
   /**
    * 停止某 kind 的「发现进行中 run」轮询（视图请求结束后调用；/progress 轮询自行结束）。
    *
-   * 审计 P8-1：只看集合是不够的 —— 取消时那条挂起的 tick 还活着，只删标记会在 500ms 后
-   * 醒来并**看似被取消**；但若这期间同一 kind 又被 watchRunning 起来（面板被 423 拒绝后
-   * 用户重试是真实路径），集合已被重新 add，孤儿链因此复活并与新链并发，/runs 请求数按
-   * 链数线性翻倍（repro：.tmp/audit-2026-11-13/repro/P8-1-watch-duplicate.mjs 单链 19 次、
-   * 三条链 57 次）。所以取消必须同时撤回句柄。
+   * 审计 P8-1：取消时那条挂起的 tick 还活着，只删标记会在 500ms 后醒来并**看似被取消**；
+   * 所以取消必须同时撤回句柄。
    */
   stopRunWatch(kind: RunKind): void {
     this.watchActive.delete(kind)
@@ -1975,8 +1268,6 @@ export class RunStore {
   private patchProgress(kind: RunKind, state: RunState): void {
     const event = mapRunProgress(kind, state)
     if (kind === 'export') this.patch({ export: { progress: event } })
-    else if (kind === 'restore') this.patch({ snapshots: { running: true } })
-    else if (kind === 'recovery') this.patch({ recovery: { running: true } })
     else {
       // 同步写入 runId：watchRunning 发现活跃 import run 时立即填充——
       // 否则 fresh run（非刷新恢复）期间 store.runId 仍是上一次导入的陈旧值
@@ -2011,30 +1302,6 @@ export class RunStore {
           },
         })
       }
-      return
-    }
-    // restore（P1-1）：完成/失败回填快照面板切片（running 复位 + report/actionError）。
-    // 刷新恢复路径与面板本地状态收敛：applySettled 写入 store，面板挂载时经
-    // initFromStore 读取（切 tab 后回来也能看到结果）。
-    if (kind === 'restore') {
-      const result = state.result as RestoreReport | undefined
-      if (state.status === 'done' && result !== undefined && typeof result === 'object') {
-        this.patch({
-          snapshots: { running: false, report: result, actionError: null },
-        })
-      } else {
-        this.patch({
-          snapshots: { running: false, actionError: state.error ?? liveUiT('run.restoreUnavailable') },
-        })
-      }
-      return
-    }
-    // recovery（Phase 5）：完成/失败复位 running（verifyResult 由 RecoveryPanel 的
-    // execute→verify 链回填；此处只复位瞬态，不臆断验证结果）
-    if (kind === 'recovery') {
-      this.patch({
-        recovery: { running: false, actionError: state.error ?? null },
-      })
       return
     }
     // import
@@ -2097,24 +1364,6 @@ export class RunStore {
           progress: null,
           runId: null,
           error: liveUiT('run.progressLost'),
-        },
-      })
-    } else if (kind === 'restore') {
-      // 恢复 run 被清理/丢失：复位 running（宿主侧恢复动作可能仍在执行——
-      // 以 RunRegistry 为准，本提示只说明进度不可恢复，不臆断恢复已停止）
-      this.patch({
-        snapshots: {
-          running: false,
-          actionError: liveUiT('run.restoreProgressLost'),
-        },
-      })
-    } else if (kind === 'recovery') {
-      // recovery run 被清理/丢失：复位 running（宿主侧恢复动作可能仍在执行——
-      // 以 RunRegistry 为准，本提示只说明进度不可恢复，不臆断恢复已停止）
-      this.patch({
-        recovery: {
-          running: false,
-          actionError: liveUiT('run.restoreProgressLost'),
         },
       })
     } else {

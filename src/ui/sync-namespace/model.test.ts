@@ -97,15 +97,15 @@ test('NS-02 解析新 {views:[…]}：按 Git → WebDAV → S3 → Gist 排序�
   assert.deepEqual(SYNC_NAMESPACE_CHANNEL_ORDER, ['git', 'webdav', 's3', 'gist'])
   const s3 = view({
     channel: 's3', mode: 'legacy',
-    active: { kind: 's3-prefix', label: 'dsh-config-manager/v2', path: 'dsh-config-manager/v2' },
-    target: { kind: 's3-prefix', label: 'dsh-config-manager/objects', path: 'dsh-config-manager/objects' },
-    legacy: { present: true, location: { kind: 's3-prefix', label: 'dsh-config-manager/v2', path: 'dsh-config-manager/v2' }, canMigrate: true },
+    active: { kind: 's3-prefix', label: 'dsh-sync-lite/v2', path: 'dsh-sync-lite/v2' },
+    target: { kind: 's3-prefix', label: 'dsh-sync-lite/objects', path: 'dsh-sync-lite/objects' },
+    legacy: { present: true, location: { kind: 's3-prefix', label: 'dsh-sync-lite/v2', path: 'dsh-sync-lite/v2' }, canMigrate: true },
   })
   const git = view({ channel: 'git' })
   const webdav = view({
     channel: 'webdav',
-    active: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-config-manager/objects', path: 'dsh-config-manager/objects' },
-    target: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-config-manager/objects', path: 'dsh-config-manager/objects' },
+    active: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-sync-lite/objects', path: 'dsh-sync-lite/objects' },
+    target: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-sync-lite/objects', path: 'dsh-sync-lite/objects' },
   })
   const gist = view({ channel: 'gist', mode: 'unsupported', reason: 'channel-unsupported', active: null, target: null })
   const parsed = parseSyncNamespaceViews({ views: [s3, git, gist, webdav, git] })
@@ -226,21 +226,21 @@ test('NS-07 Git 旧位置：可迁移 → 短提示 + 迁移到默认分支；�
 test('NS-08 WebDAV/S3 行按 kind/path 渲染路径/前缀；旧位置用「迁移到新位置」', () => {
   const webdav = namespaceRowModel(view({
     channel: 'webdav',
-    active: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-config-manager/objects', path: 'dsh-config-manager/objects' },
-    target: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-config-manager/objects', path: 'dsh-config-manager/objects' },
+    active: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-sync-lite/objects', path: 'dsh-sync-lite/objects' },
+    target: { kind: 'webdav-collection', label: 'https://dav.example.com/dav/dsh-sync-lite/objects', path: 'dsh-sync-lite/objects' },
   }), t)
-  assert.equal(webdav.location, '路径 dsh-config-manager/objects')
+  assert.equal(webdav.location, '路径 dsh-sync-lite/objects')
   assert.equal(webdav.action.kind, 'none')
   assert.equal(webdav.channelShort, 'WebDAV')
 
   const s3Legacy = namespaceRowModel(view({
     channel: 's3', mode: 'legacy',
-    active: { kind: 's3-prefix', label: 'dsh-config-manager/v2', path: 'dsh-config-manager/v2' },
-    target: { kind: 's3-prefix', label: 'dsh-config-manager/objects', path: 'dsh-config-manager/objects' },
-    legacy: { present: true, location: { kind: 's3-prefix', label: 'dsh-config-manager/v2', path: 'dsh-config-manager/v2' }, canMigrate: true },
+    active: { kind: 's3-prefix', label: 'dsh-sync-lite/v2', path: 'dsh-sync-lite/v2' },
+    target: { kind: 's3-prefix', label: 'dsh-sync-lite/objects', path: 'dsh-sync-lite/objects' },
+    legacy: { present: true, location: { kind: 's3-prefix', label: 'dsh-sync-lite/v2', path: 'dsh-sync-lite/v2' }, canMigrate: true },
   }), t)
   assert.equal(s3Legacy.channelShort, 'S3')
-  assert.equal(s3Legacy.location, '前缀 dsh-config-manager/v2')
+  assert.equal(s3Legacy.location, '前缀 dsh-sync-lite/v2')
   assert.equal(s3Legacy.action.kind, 'migrate')
   assert.equal(s3Legacy.action.kind === 'migrate' ? s3Legacy.action.labelKey : '', 'syncV2.namespace.migrateCloud')
   assert.equal(s3Legacy.hint, '旧数据不会自动删除')
@@ -256,10 +256,10 @@ test('NS-08 WebDAV/S3 行按 kind/path 渲染路径/前缀；旧位置用「迁�
 })
 
 test('NS-09 统一 + 旧位置残留：warn 提示但无按钮；重复副本（already-unified）不报残留；Gist 不支持、error 行无按钮', () => {
-  const legacyLocation = { kind: 's3-prefix' as const, label: 'dsh-config-manager/v2', path: 'dsh-config-manager/v2' }
+  const legacyLocation = { kind: 's3-prefix' as const, label: 'dsh-sync-lite/v2', path: 'dsh-sync-lite/v2' }
   const leftover = namespaceRowModel(view({
     channel: 's3', mode: 'unified',
-    active: { kind: 's3-prefix', label: 'dsh-config-manager/objects', path: 'dsh-config-manager/objects' },
+    active: { kind: 's3-prefix', label: 'dsh-sync-lite/objects', path: 'dsh-sync-lite/objects' },
     legacy: { present: true, location: legacyLocation, canMigrate: false, reason: 'target-has-different-v2' },
   }), t)
   assert.equal(leftover.badgeKey, 'syncV2.namespace.mode.unified')

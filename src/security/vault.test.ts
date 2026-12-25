@@ -57,7 +57,7 @@ class MemFs implements FileSystemFacade {
 }
 
 const HOME = path.resolve('/home/alice'); // POSIX 风格绝对路径，跨平台 key 一致
-const DATA_DIR = path.join(HOME, 'dsh-config-manager');
+const DATA_DIR = path.join(HOME, 'dsh-sync-lite');
 const CRED = '.credentials.yaml';
 const CRED_SRC = path.join(HOME, CRED);
 const CRED_VAULT = path.join(DATA_DIR, 'vault', CRED);

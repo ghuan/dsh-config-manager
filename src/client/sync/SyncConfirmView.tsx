@@ -39,7 +39,7 @@ import {
 } from '../../ui/sync-confirm-stepper.ts'
 import { countBulkDecidable, groupSyncConfirmItems, type SyncConfirmGroupKey } from '../../ui/sync-confirm-groups.ts'
 import { buildPluginKeptView, type PluginKeptView } from '../../ui/plugin/kept-view.ts'
-import { PluginKeptSection } from './SyncRestoreViews.tsx'
+import { PluginKeptSection } from './PluginKeptSection.tsx'
 import css from '../config-manager.module.css'
 
 /**

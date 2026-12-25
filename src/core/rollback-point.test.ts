@@ -80,7 +80,7 @@ async function makeFixture(): Promise<Fixture> {
   // 而引擎内部一律 realpath ⇒ 断言会变成比「同一个目录的两种写法」（CI 的 windows/macos 必红，本机不复现）。
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cm-rollback-point-')))
   const homeDir = path.join(root, 'home')
-  const dataDir = path.join(homeDir, 'dsh-config-manager')
+  const dataDir = path.join(homeDir, 'dsh-sync-lite')
   const sessionsDir = path.join(homeDir, 'sessions')
   const unitDir = path.join(sessionsDir, 'proj-key', 'session-1111')
   const workspaceDir = path.join(root, 'ws')

@@ -714,7 +714,7 @@ test('issue #43 源码守卫：/backup-schedule/run 路由以 manual: true 调 r
   // W1：backup-schedule/run 路由已拆到 src/routes/backup.ts —— 扫「宿主路由源」（index.ts + src/routes/**）
   const source = await hostRouteSource();
   // W1 起路由路径写在 endpoint({ path: ...}) 声明里（不再是 API 常量表），故按字面量定位
-  const start = source.indexOf("'/api/dsh-config-manager/backup-schedule/run'");
+  const start = source.indexOf("'/api/dsh-sync-lite/backup-schedule/run'");
   assert.ok(start > 0, '应能找到 backup-schedule/run 路由');
   const end = source.indexOf('\n    },', start);
   assert.ok(end > start, '应能找到该路由块的结尾');

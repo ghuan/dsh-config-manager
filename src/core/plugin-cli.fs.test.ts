@@ -286,7 +286,7 @@ test('reconcileBundles：救援模式下必须停手（不得把收窄掉的用�
     const entered = await enterRescueMode({
       homeDir,
       profile: 'web',
-      rescueMount: { packageName: 'dsh-config-manager', row: { id: 'config-manager', name: 'dsh-config-manager' } },
+      rescueMount: { packageName: 'dsh-sync-lite', row: { id: 'config-manager', name: 'dsh-sync-lite' } },
       disableUserBundles: true,
     });
     assert.equal(entered.ok, true, '进入救援必须成功');

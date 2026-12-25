@@ -17,8 +17,8 @@
  * 子类在 instanceof 上不可靠；这里用 Symbol.for 做**跨实例**标记，且 non-enumerable，
  * 不会被 JSON/日志序列化污染。
  */
-const LOCAL_ONLY = Symbol.for('dsh-config-manager.externalFailure.localOnly')
-const RETRYABLE_EXTERNAL = Symbol.for('dsh-config-manager.externalFailure.retryableExternal')
+const LOCAL_ONLY = Symbol.for('dsh-sync-lite.externalFailure.localOnly')
+const RETRYABLE_EXTERNAL = Symbol.for('dsh-sync-lite.externalFailure.retryableExternal')
 
 interface FailureMark {
   /** 判据名（进日志/诊断文本，不含敏感值）。 */

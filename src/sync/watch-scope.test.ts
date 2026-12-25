@@ -40,11 +40,11 @@ test('buildWatchTargets：默认 profile=web，覆盖全部分区的落盘位置
     'profiles/web/patches',
     'skills',
     '.agent-presets',
-    'dsh-config-manager/sync/sync-config.json',
-    'dsh-config-manager/sync/sync-selection.json',
-    'dsh-config-manager/sync/ui-prefs.json',
-    'dsh-config-manager/market/market-config.json',
-    'dsh-config-manager/exports/.backup-notes.json',
+    'dsh-sync-lite/sync/sync-config.json',
+    'dsh-sync-lite/sync/sync-selection.json',
+    'dsh-sync-lite/sync/ui-prefs.json',
+    'dsh-sync-lite/market/market-config.json',
+    'dsh-sync-lite/exports/.backup-notes.json',
   ]) {
     assert.ok(rels.includes(expected), '缺监听目标：' + expected);
   }
@@ -81,10 +81,10 @@ test('buildWatchTargets：绝不监听 sessions / 工作副本 / 自身状态（
   assert.ok(!rels.includes('profiles'), '绝不递归 profiles/（含整棵 pnpm 依赖树）');
   // 调度器每轮都改写这些文件 → 监听即自激
   for (const selfState of [
-    'dsh-config-manager/sync/sync-state.json',
-    'dsh-config-manager/sync/sync-history.json',
-    'dsh-config-manager/sync/sync-autosync.json',
-    'dsh-config-manager/sync/backup-schedule.json',
+    'dsh-sync-lite/sync/sync-state.json',
+    'dsh-sync-lite/sync/sync-history.json',
+    'dsh-sync-lite/sync/sync-autosync.json',
+    'dsh-sync-lite/sync/backup-schedule.json',
   ]) {
     assert.ok(!rels.includes(selfState), '绝不要监听自身状态文件：' + selfState);
   }
@@ -105,7 +105,7 @@ test('isNoiseRelPath：只吞依赖树 / .git / 原子写临时文件（宁可�
     'profiles/web/node_modules/.bin/x',
     'skills/.git/HEAD',
     'settings.yaml.tmp-1234-0',
-    'dsh-config-manager/sync/sync-config.json.tmp-9-1',
+    'dsh-sync-lite/sync/sync-config.json.tmp-9-1',
   ]) {
     assert.equal(isNoiseRelPath(noise), true, noise + ' 应视为噪声');
   }
@@ -115,7 +115,7 @@ test('isNoiseRelPath：只吞依赖树 / .git / 原子写临时文件（宁可�
     'AGENTS.md',
     'skills/nodejs-testing/SKILL.md',
     'profiles/web/patches/fix.patch',
-    'dsh-config-manager/sync/sync-config.json',
+    'dsh-sync-lite/sync/sync-config.json',
     '.agent-presets/reviewer.json',
   ]) {
     assert.equal(isNoiseRelPath(real), false, real + ' 是真实改动，不得过滤');

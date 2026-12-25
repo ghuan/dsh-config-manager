@@ -2,7 +2,7 @@
  * 插件计数口径（issue #177）：备份里的「插件」分区**不含本插件自身**，市场「已安装(N)」含它。
  *
  * 成因只有一个落点：`src/adapters/plugins.ts:507` 在导出/预览时跳过 `selfName`
- * （缺省 `dsh-config-manager`，见 :419），于是同一台机器上两个数字天然差 1。
+ * （缺省 `dsh-sync-lite`，见 :419），于是同一台机器上两个数字天然差 1。
  * 界面上不给这句话，就会被读成「备份丢了一个插件」——本模块负责判定「该说不说、说什么、差值归谁」。
  *
  * 职责边界：零 I/O、零 React 依赖、不产出中文文案（文案在 client 字典
@@ -10,7 +10,7 @@
  */
 
 /** 适配器跳过自身的缺省包名（与 `src/adapters/plugins.ts:419` 的构造缺省值同口径）。 */
-export const DEFAULT_PLUGIN_SELF_NAME = 'dsh-config-manager'
+export const DEFAULT_PLUGIN_SELF_NAME = 'dsh-sync-lite'
 
 /** 带自身排除语义的分区（`SectionId` 里的插件分区）。 */
 export const PLUGIN_SECTION = 'plugins'

@@ -147,7 +147,7 @@ export class DshPatchFileFacade implements PatchFileFacade {
     const plan = planPatchDocument(doc, effective)
     // 2b. 顶层行的 name 必须与既有条目逐字一致（#144）：不一致宿主 `patch: name mismatch … skipping` 整行丢弃。
     const items = chain === null ? plan.items : alignOverrideNames(plan.items, patchChainIndex(chain))
-    const text = '# rewritten by dsh-config-manager import (original comments not preserved)\n'
+    const text = '# rewritten by dsh-sync-lite import (original comments not preserved)\n'
       + dumpPatchDocument(items)
 
     // 3. 写盘前结构自检：重新解析刚序列化的文本，两组 id 必须与计划逐项一致（序列化退化即零写入）。

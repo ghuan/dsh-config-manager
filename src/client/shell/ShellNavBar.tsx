@@ -5,27 +5,24 @@ import type { TranslateNS } from '../client-types.ts'
 import { computeNavIndicator, type NavIndicatorGeometry } from '../../ui/nav-model.ts'
 import { MoreMenu } from '../common/primitives/MoreMenu.tsx'
 import { IconButton } from '../common/primitives/ui.tsx'
-import { AboutIcon, ActivityIcon, ChevronDownIcon, CloseIcon, HistoryIcon, Icon, MenuIcon } from '../common/primitives/Icon.tsx'
+import { ActivityIcon, ChevronDownIcon, CloseIcon, Icon, MenuIcon } from '../common/primitives/Icon.tsx'
 import { NAV_ITEMS, NAV_TAB_ID, PAGE_PANEL_ID, onTablistKeyDown, type NavItem } from './use-nav-overflow.ts'
 import css from '../config-manager.module.css'
 
 const NAV_QUICK_MENU_ID = 'cm-nav-quick-menu'
 
 interface QuickMenuItem {
-  kind: 'runs' | 'history' | 'about'
-  labelKey: 'overview.nav.activity' | 'task.title.history' | 'overview.nav.about'
+  kind: 'runs'
+  labelKey: 'overview.nav.activity'
 }
 
 const QUICK_MENU_ITEMS: readonly QuickMenuItem[] = [
   { kind: 'runs', labelKey: 'overview.nav.activity' },
-  { kind: 'history', labelKey: 'task.title.history' },
-  { kind: 'about', labelKey: 'overview.nav.about' },
 ]
 
 export interface ShellNavBarProps {
   panel: PanelId
   activeTaskKind: TaskState['kind'] | null
-  recoveryRequired: boolean
   visibleNav: NavItem[]
   overflowNav: NavItem[]
   navRef: RefObject<HTMLDivElement>
@@ -38,7 +35,6 @@ export interface ShellNavBarProps {
 export function ShellNavBar({
   panel,
   activeTaskKind,
-  recoveryRequired,
   visibleNav,
   overflowNav,
   navRef,
@@ -56,7 +52,7 @@ export function ShellNavBar({
   const menuBtnRef = useRef<HTMLButtonElement | null>(null)
   const menuPanelRef = useRef<HTMLDivElement | null>(null)
 
-  const quickTaskActive = activeTaskKind === 'runs' || activeTaskKind === 'history' || activeTaskKind === 'about'
+  const quickTaskActive = activeTaskKind === 'runs'
 
   // 量测当前激活页签（或溢出时的「更多」按钮）位置，驱动下方主色短条弹簧滑块
   useLayoutEffect(() => {
@@ -87,7 +83,7 @@ export function ShellNavBar({
     observer?.observe(strip)
     void document.fonts?.ready.then(update, () => {})
     return () => { observer?.disconnect() }
-  }, [navRef, panel, visibleNav, overflowNav, recoveryRequired, t])
+  }, [navRef, panel, visibleNav, overflowNav, t])
 
   // 切页时自动收起快捷下拉面板
   useEffect(() => {
@@ -148,7 +144,6 @@ export function ShellNavBar({
             className={css.navTab}
             onClick={() => { onGoto(item.id) }}
           >
-            {item.id === 'environment' && recoveryRequired && <span className={css.navDot} aria-hidden="true" />}
             {t(item.label as Parameters<TranslateNS<'config-manager'>>[0])}
           </button>
         ))}
@@ -208,11 +203,7 @@ export function ShellNavBar({
         >
           {QUICK_MENU_ITEMS.map((item) => {
             const active = activeTaskKind === item.kind
-            const icon = item.kind === 'runs'
-              ? <ActivityIcon size={14} />
-              : item.kind === 'history'
-                ? <HistoryIcon size={14} />
-                : <AboutIcon size={14} />
+            const icon = <ActivityIcon size={14} />
             return (
               <button
                 key={item.kind}
@@ -238,11 +229,10 @@ export function ShellNavBar({
 
 export interface ShellNavMeasureProps {
   navMeasureRef: RefObject<HTMLDivElement>
-  recoveryRequired: boolean
   t: TranslateNS<'config-manager'>
 }
 
-export function ShellNavMeasure({ navMeasureRef, recoveryRequired, t }: ShellNavMeasureProps) {
+export function ShellNavMeasure({ navMeasureRef, t }: ShellNavMeasureProps) {
   return (
     <div ref={navMeasureRef} className={css.navMeasure} aria-hidden="true">
       <button type="button" className={css.navMore} tabIndex={-1}>
@@ -251,7 +241,6 @@ export function ShellNavMeasure({ navMeasureRef, recoveryRequired, t }: ShellNav
       </button>
       {NAV_ITEMS.map((item) => (
         <button key={item.id} type="button" className={css.navTab} tabIndex={-1}>
-          {item.id === 'environment' && recoveryRequired && <span className={css.navDot} aria-hidden="true" />}
           {t(item.label as Parameters<TranslateNS<'config-manager'>>[0])}
         </button>
       ))}

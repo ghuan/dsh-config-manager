@@ -204,15 +204,15 @@ function clipReportValue(value: string): string {
 }
 
 /**
- * 漂移台账的落盘位置：`$DSH_HOME/plugin-data/dsh-config-manager/declarations.json`。
+ * 漂移台账的落盘位置：`$DSH_HOME/plugin-data/dsh-sync-lite/declarations.json`。
  *
  * 放在预留根里是刻意的 —— 那里本来就是「插件自己的数据」的正式位置；本文件只记声明本身，
- * 不含任何文件内容。`dsh-config-manager` 因此被排除在「第三方插件数据」的收集面之外。
+ * 不含任何文件内容。`dsh-sync-lite` 因此被排除在「第三方插件数据」的收集面之外。
  */
-const DECLARATION_LEDGER_REL = 'plugin-data/dsh-config-manager/declarations.json';
+const DECLARATION_LEDGER_REL = 'plugin-data/dsh-sync-lite/declarations.json';
 
 /** 本插件的包名：预留根里自己的目录永不被当作第三方插件数据收走 */
-const SELF_PACKAGES: readonly string[] = ['dsh-config-manager'];
+const SELF_PACKAGES: readonly string[] = ['dsh-sync-lite'];
 
 function isReservedSelfPackage(name: string): boolean {
   return SELF_PACKAGES.includes(name);
@@ -1106,7 +1106,7 @@ export class PluginDataAdapter extends FileCollectionAdapter {
       scanWarningsOverflow
       + Math.max(0, patterns.length - MAX_DECLARATION_WARNINGS)
       + Math.max(0, dropped.length - MAX_DECLARATION_WARNINGS);
-    // 自己的声明不参与第三方数据收集：`plugin-data/dsh-config-manager/` 是本插件的台账目录，
+    // 自己的声明不参与第三方数据收集：`plugin-data/dsh-sync-lite/` 是本插件的台账目录，
     // 把它收进自己的包只会让每次导出都多带一份「上一轮导出的历史」
     const externalRaw = scanned.filter((s) => !s.packages.some((name) => isReservedSelfPackage(name)));
     // `resolve` 指向的位置先读出来，再参与覆盖/阴影判定（理由见 applyResolve 的注释）

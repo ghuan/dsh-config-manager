@@ -2,7 +2,7 @@
  * 浮层夹紧基准（UI v2）—— Select 菜单与其它自绘浮层**共用这一份实现**。
  *
  * 为什么必须有它：本插件的弹层（气泡 / 下拉 / 菜单）**都要 portal 进插件根容器**
- * `#dsh-config-manager-root`（见 Modal.tsx 的 MODAL_ROOT_ID 说明 —— 挂 body 会被宿主
+ * `#dsh-sync-lite-root`（见 Modal.tsx 的 MODAL_ROOT_ID 说明 —— 挂 body 会被宿主
  * overlay z-index:1000 遮成「隐形弹层」）。而该容器位于 `.dialogContentCenter` 之内，
  * 后者带**常驻** `transform: translate(-50%,-50%)`：按 CSS Transforms L1，它成为后代
  * `position: fixed` 的**包含块**，于是「视口坐标」写进 top/left 会被整体再平移一次

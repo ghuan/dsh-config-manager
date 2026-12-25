@@ -7,7 +7,7 @@
  */
 import { normalizePath } from '../utils/paths.ts';
 
-/** 相对 `dsh-config-manager/` 根的 SEC-01 禁区相对路径。 */
+/** 相对 `dsh-sync-lite/` 根的 SEC-01 禁区相对路径。 */
 export const SEC01_SELF_BLOCKED_RELS: readonly string[] = [
   'sync/sync-config.json',
   'sync/sync-autosync.json',
@@ -19,9 +19,9 @@ export const SEC01_SELF_BLOCKED_PATTERNS: readonly RegExp[] = [
   /^sync-profiles\/[A-Za-z0-9][A-Za-z0-9._-]*\/sync-(?:config|autosync|cloud-config)\.json$/,
 ];
 
-const SELF_HOME_PREFIX = 'dsh-config-manager/';
+const SELF_HOME_PREFIX = 'dsh-sync-lite/';
 
-/** 判定相对 `dsh-config-manager/` 的路径是否命中 SEC-01 禁区。 */
+/** 判定相对 `dsh-sync-lite/` 的路径是否命中 SEC-01 禁区。 */
 export function isSec01SelfRel(rel: string): boolean {
   const norm = normalizePath(rel);
   return SEC01_SELF_BLOCKED_RELS.includes(norm)

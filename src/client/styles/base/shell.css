@@ -412,14 +412,14 @@
    DS Bot 的 settings.section 把插件放进 `.bt-settings-scroll > .bt-dsh-section`（高度 auto、
    整页滚动），与 DSH 原生设置壳不同：插件根 `.section` 的 height:100% 会解析成 auto，导致
    整页被内容撑高、列表失去内滚、状态栏掉到内容末尾。这里只在本插件根节点
-   `#dsh-config-manager-root` 存在时生效，把外层滚动交回插件自己的 `.shellMain`；
+   `#dsh-sync-lite-root` 存在时生效，把外层滚动交回插件自己的 `.shellMain`；
    DSH 原生壳没有这些 class，规则不会命中。 */
-:global(.bt-settings-scroll):has(> :global(.bt-dsh-section) :global(#dsh-config-manager-root)) {
+:global(.bt-settings-scroll):has(> :global(.bt-dsh-section) :global(#dsh-sync-lite-root)) {
   overflow-y: hidden;
   min-height: 0;
 }
 
-:global(.bt-settings-scroll):has(> :global(.bt-dsh-section) :global(#dsh-config-manager-root)) > :global(.bt-dsh-section) {
+:global(.bt-settings-scroll):has(> :global(.bt-dsh-section) :global(#dsh-sync-lite-root)) > :global(.bt-dsh-section) {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;

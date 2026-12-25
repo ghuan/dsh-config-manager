@@ -19,7 +19,7 @@ import { s3Msg } from './messages.ts';
 
 const ENDPOINT = 'https://minio.example.com:9000';
 const BUCKET = 'demo-bucket';
-const PREFIX = 'dsh-config-manager';
+const PREFIX = 'dsh-sync-lite';
 const ACCESS_KEY_ID = 'AKIAIOSFODNN7EXAMPLE';
 const SECRET = 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY';
 const BASE_OBJECT = ENDPOINT + '/' + BUCKET + '/' + PREFIX;

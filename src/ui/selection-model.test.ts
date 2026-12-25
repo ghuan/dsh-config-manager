@@ -286,7 +286,7 @@ test('sectionsFromPlan：宿主给的展示名/分组优先（sessions 显示会
         description: 'x',
         severity: 'info',
         label: '讨论备份导入导出优化方案',
-        group: 'dsh-config-manager',
+        group: 'dsh-sync-lite',
       },
       {
         id: 'sessions:--D-P--/u2/session.jsonl.zstd',
@@ -296,7 +296,7 @@ test('sectionsFromPlan：宿主给的展示名/分组优先（sessions 显示会
         description: 'x',
         severity: 'info',
         // 无 label（缓存里没有标题）→ 退回目录名，不编造
-        group: 'dsh-config-manager',
+        group: 'dsh-sync-lite',
       },
     ],
     globalStrategy: 'merge',
@@ -307,10 +307,10 @@ test('sectionsFromPlan：宿主给的展示名/分组优先（sessions 显示会
   };
   const units = sectionsFromPlan(plan)[0]!.units;
   assert.equal(units[0]!.label, '讨论备份导入导出优化方案', '有宿主展示名就用它，而不是会话目录名');
-  assert.equal(units[0]!.group, 'dsh-config-manager');
+  assert.equal(units[0]!.group, 'dsh-sync-lite');
   assert.equal(units[0]!.id, 'sessions:--D-P--/u1', 'id 不变（勾选契约只认 id）');
   assert.equal(units[1]!.label, '--D-P--/u2', '缺 label → 退回 unitLabel，不编造');
-  assert.equal(units[1]!.group, 'dsh-config-manager');
+  assert.equal(units[1]!.group, 'dsh-sync-lite');
 })
 test('sectionsFromPlan：附件的归属/真名/父会话字段原样透传（导入树靠它还原折叠与联动）', () => {
   const plan: ImportPlan = {
@@ -759,7 +759,7 @@ test('链式选择：会话目录名两种形态（裸 uuid / session-<uuid>）�
 test('链式选择：工作区没有 sessionIds（DSH 只登记了一部分会话）→ 按 cwd 目录键认领', () => {
   // 真机实测：一次可选择的 570 条会话里只有 23 条落在工作区 sessionIds 内 —— 只认 sessionIds 的联动
   // 对绝大多数对话「点了没反应」，而界面又明明把它们挂在该工作区下（DSH 按 cwd 目录键分组）。
-  const repo = '--D-Projects-personal-dsh-config-manager--';
+  const repo = '--D-Projects-personal-dsh-sync-lite--';
   const tools = '--D-Tools--';
   const nodes: SelectionSection[] = [
     { section: 'sessions', count: 2, sizeBytes: 0, units: [
@@ -780,11 +780,11 @@ test('链式选择：工作区没有 sessionIds（DSH 只登记了一部分会�
 });
 
 test('链式选择：旧宿主不回传 projectKey 时用 detail（工作区绝对路径）现算；描述文案不猜', () => {
-  const repo = '--D-Projects-personal-dsh-config-manager--';
+  const repo = '--D-Projects-personal-dsh-sync-lite--';
   const nodes: SelectionSection[] = [
     { section: 'sessions', count: 1, sizeBytes: 0, units: [{ id: 'sessions:' + repo + '/x', label: 'x', sizeBytes: 0 }] },
     { section: 'workspaces', count: 2, sizeBytes: 0, units: [
-      { id: 'workspace:ws-by-detail', label: 'by-detail', sizeBytes: 0, detail: 'D:/Projects/personal/dsh-config-manager' },
+      { id: 'workspace:ws-by-detail', label: 'by-detail', sizeBytes: 0, detail: 'D:/Projects/personal/dsh-sync-lite' },
       { id: 'workspace:ws-desc', label: 'desc', sizeBytes: 0, detail: 'current={"id":"x"} imported={"id":"y"}' },
     ] },
   ];

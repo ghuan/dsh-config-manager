@@ -20,7 +20,7 @@ import { syncScopeFor, type SyncScope } from './sync-scope.ts'
  *
  * `'default'` 与其它三者**语义完全不同** —— 前三级是「有人告诉我们是哪个档案」，
  * `'default'` 是「谁都没说，我们兜底成 web」。只有后者会让不同档案静默落到同一个
- * `.../dsh-config-manager/sync` 作用域（用户以为分了档，其实没分）。
+ * `.../dsh-sync-lite/sync` 作用域（用户以为分了档，其实没分）。
  */
 export type ProfileNameSource = 'config' | 'profileContext' | 'env' | 'default'
 
@@ -78,7 +78,7 @@ export function syncScopeWithSourceFor(dataDir: string, resolution: ProfileResol
  *
  * 为什么只对兜底告警：前三级都是「有人告诉我们档案名」，落到 `'default'` 说明**谁都没说** ——
  * 桌面外壳不传 `--profile`、旧外壳没有 `profileContext` 时，不同档案会静默共用同一个
- * `.../dsh-config-manager/sync` 作用域。**不抛错、不阻断启动**：档案名解析永远不该让插件起不来。
+ * `.../dsh-sync-lite/sync` 作用域。**不抛错、不阻断启动**：档案名解析永远不该让插件起不来。
  */
 export function profileFallbackWarning(resolution: ProfileResolution, syncDir: string): string | null {
   if (resolution.source !== 'default') return null

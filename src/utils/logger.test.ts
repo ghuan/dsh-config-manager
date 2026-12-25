@@ -1,5 +1,5 @@
 /**
- * 日志器单测：级别解析（宿主入口 DSH_CONFIG_MANAGER_LOG_LEVEL 的默认值 = warn）
+ * 日志器单测：级别解析（宿主入口 DSH_SYNC_LITE_LOG_LEVEL 的默认值 = warn）
  * + 级别过滤（默认 warn 时 info/debug 不落 sink，warn/error 照常）+ 脱敏不回归。
  * 背景：用户要求启动 dsh web 后控制台不再输出常规 info 噪音（挂载横幅 / 调度器跳过 /
  * 导出与备份完成），故插件缺省级别由 info 改为 warn。
@@ -62,7 +62,7 @@ test('默认级别 warn：info/debug 不输出，warn/error 照常输出', () =>
   );
 });
 
-test('级别放宽后 info 恢复输出（DSH_CONFIG_MANAGER_LOG_LEVEL=info 的排查路径）', () => {
+test('级别放宽后 info 恢复输出（DSH_SYNC_LITE_LOG_LEVEL=info 的排查路径）', () => {
   const lines: string[] = [];
   const log = createLogger({
     level: parseLogLevel('info'),
@@ -265,7 +265,7 @@ test('形状扫描零误伤：正常 meta / msg 不被掩码（本机路径 / UR
     file: 'dsh-config-2026-09-13.zip',
     sizeBytes: 1024,
     home: 'C:/Users/x/.dsh',
-    url: 'http://127.0.0.1:3080/api/dsh-config-manager/status',
+    url: 'http://127.0.0.1:3080/api/dsh-sync-lite/status',
     interval: 'interval=30m',
     user: 'alice',
     list: ['a', 'b'],
@@ -274,7 +274,7 @@ test('形状扫描零误伤：正常 meta / msg 不被掩码（本机路径 / UR
   const line = JSON.stringify(got[0]);
   assert.ok(line.includes('dsh-config-2026-09-13.zip'), '正常文件名不得被掩码: ' + line);
   assert.equal(got[0]!.meta?.['home'], 'C:/Users/x/.dsh');
-  assert.equal(got[0]!.meta?.['url'], 'http://127.0.0.1:3080/api/dsh-config-manager/status');
+  assert.equal(got[0]!.meta?.['url'], 'http://127.0.0.1:3080/api/dsh-sync-lite/status');
   assert.equal(got[0]!.meta?.['interval'], 'interval=30m');
   assert.deepEqual(got[0]!.meta?.['list'], ['a', 'b']);
   assert.equal(got[0]!.meta?.['sizeBytes'], 1024);

@@ -109,6 +109,6 @@ test('skip 的报告口径：被跳过的条数与选择模型同源（逐条一
 });
 
 test('引导文案：可复制命令是本插件自己的离线只读入口（绝不猜用户的 DSH 安装方式）', () => {
-  assert.equal(SESSION_FORMAT_DOCTOR_COMMAND, 'dsh-config-manager sessions doctor');
+  assert.equal(SESSION_FORMAT_DOCTOR_COMMAND, 'dsh-sync-lite sessions doctor');
   assert.equal(/(npm|pnpm|yarn|brew|dsh plugin)/.test(SESSION_FORMAT_DOCTOR_COMMAND), false, '不得给出猜出来的升级命令');
 });

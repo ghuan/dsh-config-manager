@@ -147,17 +147,17 @@ test('issue #35：用户否决 patch 覆盖时，pnpm-workspace 项不得越权�
   assert.equal(dst2.fs.files.has('/home/bob2/profiles/web/patches/mine.patch'), false, '配置项不得越权写 patch 文件');
 });
 
-test('plugins: 导出剔除插件自身（默认 dsh-config-manager，可配置）', async () => {
+test('plugins: 导出剔除插件自身（默认 dsh-sync-lite，可配置）', async () => {
   const ctx = makeContext('win32', 'C:\\Users\\alice');
-  ctx.plugins.installed.set('dsh-config-manager', { name: 'dsh-config-manager', version: '0.1.28', enabled: true });
+  ctx.plugins.installed.set('dsh-sync-lite', { name: 'dsh-sync-lite', version: '0.1.28', enabled: true });
   ctx.plugins.installed.set('@linxin666/dsh-ssh', { name: '@linxin666/dsh-ssh', version: '0.1.12', enabled: true });
   ctx.plugins.installed.set('dsh-memory-evolve', { name: 'dsh-memory-evolve', version: '1.0.0', enabled: true });
 
-  // 默认 selfName = dsh-config-manager → 从导出清单剔除
+  // 默认 selfName = dsh-sync-lite → 从导出清单剔除
   const adapter = new PluginsAdapter();
   const out = await adapter.export(ctx, { includeSecrets: false });
   assert.equal(out.data.plugins.length, 2, '自身应被剔除');
-  assert.ok(!out.data.plugins.some((p) => p.name === 'dsh-config-manager'), '导出清单不应包含自身');
+  assert.ok(!out.data.plugins.some((p) => p.name === 'dsh-sync-lite'), '导出清单不应包含自身');
   assert.ok(out.data.plugins.some((p) => p.name === '@linxin666/dsh-ssh'));
   assert.ok(out.data.plugins.some((p) => p.name === 'dsh-memory-evolve'));
 
@@ -167,7 +167,7 @@ test('plugins: 导出剔除插件自身（默认 dsh-config-manager，可配置�
   assert.equal(outAll.data.plugins.length, 3, 'selfName="" 不过滤');
 
   // 可配置成任意包名（如 scope 化安装名）
-  const adapterScoped = new PluginsAdapter('@scope/dsh-config-manager');
+  const adapterScoped = new PluginsAdapter('@scope/dsh-sync-lite');
   const outScoped = await adapterScoped.export(ctx, { includeSecrets: false });
   assert.equal(outScoped.data.plugins.length, 3, '不同包名不匹配 → 不过滤');
 });
@@ -535,7 +535,7 @@ test('plugins: preview 不调用打包钩子，但条目/白名单/告警与 exp
   const src = makeContext('win32', 'C:\\Users\\alice', 'web');
   src.plugins.installed.set('plain-pkg', { name: 'plain-pkg', version: '1.2.3', enabled: true });
   src.plugins.installed.set('local-pkg', { name: 'local-pkg', version: '0.1.0', enabled: true, spec: 'link:../local-pkg' });
-  src.plugins.installed.set('dsh-config-manager', { name: 'dsh-config-manager', version: '9.9.9', enabled: true });
+  src.plugins.installed.set('dsh-sync-lite', { name: 'dsh-sync-lite', version: '9.9.9', enabled: true });
   src.patchFile.lines.set('line-a', { lineId: 'line-a', raw: { id: 'plain-pkg', disabled: true } });
   await src.fs.writeFile('profiles/web/pnpm-workspace.yaml', new TextEncoder().encode([
     'allowBuilds:',
@@ -548,7 +548,7 @@ test('plugins: preview 不调用打包钩子，但条目/白名单/告警与 exp
 
   let hookCalls = 0;
   const packedSpec = 'file:local-plugins/local-pkg-0.1.0.tgz';
-  const adapter = new PluginsAdapter('dsh-config-manager', async () => {
+  const adapter = new PluginsAdapter('dsh-sync-lite', async () => {
     hookCalls += 1;
     return {
       packed: [{
@@ -627,7 +627,7 @@ test('plugins: preview 零 spawn 量本地源体积（file: 走 stat、link: 走
     return absPath.endsWith('link-pkg') ? 24_576 : null;
   };
 
-  const adapter = new PluginsAdapter('dsh-config-manager', undefined);
+  const adapter = new PluginsAdapter('dsh-sync-lite', undefined);
   const previewed = await adapter.preview(src, { includeSecrets: false });
   const byId = new Map(previewed.items.map((u) => [u.id, u]));
   assert.equal(byId.get('plugin:file-pkg')?.sizeBytes, 4096, 'file: 源按 stat 得到的字节数');
@@ -650,7 +650,7 @@ test('plugins: preview 的目录度量不可用/抛错时体积按 0，绝不因
   src.fs.dirSizeBytes = async () => {
     throw new Error('host.fsPathEscape');
   };
-  const adapter = new PluginsAdapter('dsh-config-manager', undefined);
+  const adapter = new PluginsAdapter('dsh-sync-lite', undefined);
   const failed = await adapter.preview(src, { includeSecrets: false });
   assert.equal(
     failed.items.find((u) => u.id === 'plugin:link-pkg')?.sizeBytes,
@@ -675,7 +675,7 @@ test('plugins: preview 的条目级白名单与 export 一致（含原子组全�
   ].join('\n')));
   await src.fs.writeFile('profiles/web/patches/foo.patch', new TextEncoder().encode('diff --git a/x b/x\n'));
 
-  const adapter = new PluginsAdapter('dsh-config-manager', undefined);
+  const adapter = new PluginsAdapter('dsh-sync-lite', undefined);
   const only = ['plugin:pkg-a', 'plugins:pnpm-workspace', 'plugins:patch:patches/foo.patch'];
   // 注：白名单只影响「保留哪些单元」，不影响预览是否打包 —— preview 永远不打包
   const previewed = await adapter.preview(src, { includeSecrets: false, includeItems: { plugins: only } });
@@ -709,7 +709,7 @@ test('issue #219：preview 的 sizeBytes 计入本地源 tarball 载荷（与真
   });
   src.fs.dirSizeBytes = async (absPath: string) => (absPath.endsWith('link-pkg') ? 24_576 : null);
   let hookCalls = 0;
-  const adapter = new PluginsAdapter('dsh-config-manager', async () => {
+  const adapter = new PluginsAdapter('dsh-sync-lite', async () => {
     hookCalls += 1;
     return {
       packed: [
@@ -775,7 +775,7 @@ test('issue #219：预览的 tarball 载荷估算只计 includeItems 存活的�
     dirMeasureCalls.push(absPath);
     return 24_576;
   };
-  const adapter = new PluginsAdapter('dsh-config-manager', undefined);
+  const adapter = new PluginsAdapter('dsh-sync-lite', undefined);
 
   const onlyFile = await adapter.preview(src, {
     includeSecrets: false,
@@ -825,7 +825,7 @@ test('issue #219：file: 指向目录的本地插件回退 dirSizeBytes，预览
     'file-dir-pkg': 12_000,
     'link-pkg': 24_576,
   };
-  const adapter = new PluginsAdapter('dsh-config-manager', async () => {
+  const adapter = new PluginsAdapter('dsh-sync-lite', async () => {
     hookCalls += 1;
     return {
       packed: Object.keys(packedSizes).map((name) => ({
@@ -889,7 +889,7 @@ test('issue #219：file: 目录的目录度量不可用/抛错时按 0，不失�
       };
     }
     let hookCalls = 0;
-    const adapter = new PluginsAdapter('dsh-config-manager', async () => {
+    const adapter = new PluginsAdapter('dsh-sync-lite', async () => {
       hookCalls += 1;
       return { packed: [], rewritten: {}, warnings: [], oversize: [] };
     });
@@ -908,7 +908,7 @@ test('issue #219：file: 目录的目录度量不可用/抛错时按 0，不失�
 /* ---------------- ui-F3（t23 回归）：plugins.validate 的条目级形状校验 ---------------- */
 
 test('ui-F3：plugins 载荷里的 plugins[] / patch[] 条目必须是对象（否则 analyzeImport 抛内部 TypeError）', async () => {
-  const adapter = new PluginsAdapter('dsh-config-manager');
+  const adapter = new PluginsAdapter('dsh-sync-lite');
   assert.equal((await adapter.validate({ version: 1, plugins: [], patch: [] })).valid, true);
   assert.equal((await adapter.validate({ version: 1, plugins: [null], patch: [] } as never)).valid, false);
   assert.equal((await adapter.validate({ version: 1, plugins: [{ name: 42 }], patch: [] } as never)).valid, false);
@@ -1777,7 +1777,7 @@ test('B-01 kept（密钥字段保留本机明文）⇒ ok:true 且 warning:true�
 test('clearLocal：plugins 卸载已装插件（自身除外）、移除非 MCP patch 行与 pnpm-workspace，保留 MCP 行', async () => {
   const ctx = makeContext('win32', 'C:\\Users\\alice', 'web');
   ctx.plugins.installed.set('alpha', { name: 'alpha', version: '1.0.0', enabled: true });
-  ctx.plugins.installed.set('dsh-config-manager', { name: 'dsh-config-manager', version: '0.15.0', enabled: true });
+  ctx.plugins.installed.set('dsh-sync-lite', { name: 'dsh-sync-lite', version: '0.15.0', enabled: true });
   ctx.patchFile.lines.set('plugin-line', {
     lineId: 'plugin-line',
     raw: { id: 'plugin-line', name: '@deepseek-ai/dsh-web', config: { a: 1 } },
@@ -1791,7 +1791,7 @@ test('clearLocal：plugins 卸载已装插件（自身除外）、移除非 MCP 
   const res = await new PluginsAdapter().clearLocal!(ctx);
   assert.equal(res.needsRestart, true);
   assert.equal(ctx.plugins.installed.has('alpha'), false);
-  assert.equal(ctx.plugins.installed.has('dsh-config-manager'), true, '插件自身不得被卸载');
+  assert.equal(ctx.plugins.installed.has('dsh-sync-lite'), true, '插件自身不得被卸载');
   assert.equal(ctx.patchFile.lines.has('plugin-line'), false);
   assert.equal(ctx.patchFile.lines.has('mcp-line'), true, '纯 MCP 行归 mcp 分区，不得被本分区删掉');
   assert.equal(await ctx.fs.exists('profiles/web/pnpm-workspace.yaml'), false);

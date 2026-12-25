@@ -24,7 +24,7 @@ import type { S3RequestFn, S3Response, S3TransportOptions } from './s3-transport
 const ACCESS_KEY_ID = 'AKIAIOSFODNN7EXAMPLE';
 const SECRET = 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY';
 const BUCKET = 'demo-bucket';
-const PREFIX = 'dsh-config-manager';
+const PREFIX = 'dsh-sync-lite';
 const OLD_BLOB_MS = Date.now() - 11 * 60 * 1000; // 早于 10 分钟 GC 保护窗
 const BLOB_HASH = 'a'.repeat(64);
 

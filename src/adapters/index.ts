@@ -39,7 +39,7 @@ export interface AdapterRegistryOptions {
   pluginFilesDir?: string;
   /** 是否包含 sessions 分区（默认关，研究报告 §4.9） */
   includeSessions?: boolean;
-  /** 插件自身包名：导出 plugins 分区时不列自己（避免自引用；缺省 dsh-config-manager） */
+  /** 插件自身包名：导出 plugins 分区时不列自己（避免自引用；缺省 dsh-sync-lite） */
   selfPluginName?: string;
   /**
    * T1：本地源（link:/file:）插件打包钩子。注入后，导出 plugins 分区时会为这类插件
@@ -47,8 +47,8 @@ export interface AdapterRegistryOptions {
    */
   localPluginPack?: LocalPluginPackHook;
   /**
-   * self 分区：插件自身配置目录（相对 ~/.dsh 根，如 'dsh-config-manager'）。
-   * 缺省 'dsh-config-manager'；传入 '' 表示不挂载（宿主自定义 dataDir 在 homeDir 外时）。
+   * self 分区：插件自身配置目录（相对 ~/.dsh 根，如 'dsh-sync-lite'）。
+   * 缺省 'dsh-sync-lite'；传入 '' 表示不挂载（宿主自定义 dataDir 在 homeDir 外时）。
    */
   selfDir?: string;
 }
@@ -76,7 +76,7 @@ export function createAdapters(options: AdapterRegistryOptions = {}): ConfigAdap
   ];
   // self 分区：插件自身配置（同步/市场/偏好），portable 默认包含；'' = 不挂载
   if (options.selfDir !== '') {
-    adapters.push(new SelfAdapter(options.selfDir ?? 'dsh-config-manager'));
+    adapters.push(new SelfAdapter(options.selfDir ?? 'dsh-sync-lite'));
   }
   if (options.includeSessions) {
     adapters.push(new SessionsAdapter());

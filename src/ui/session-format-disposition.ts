@@ -171,4 +171,4 @@ export function sessionFormatSkippedItems(plan: { items: readonly PlanItem[] } |
  * CLI 用各自包管理器），插件**不知道**也不该猜用户的安装方式（AGENTS.md：绝不猜）；
  * 而本插件自己的 CLI 命令是确定可复制的，且它正是「先看清楚本机到底怎么了」的入口。
  */
-export const SESSION_FORMAT_DOCTOR_COMMAND = 'dsh-config-manager sessions doctor'
+export const SESSION_FORMAT_DOCTOR_COMMAND = 'dsh-sync-lite sessions doctor'

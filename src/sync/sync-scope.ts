@@ -2,7 +2,7 @@
  * 同步作用域（per-profile sync scope）：哪个档案（profile）同步到哪个仓库、用哪份凭据。
  *
  * ## 问题
- * `$DSH_HOME/dsh-config-manager` 是全机共用的一份插件数据根 —— 全局写锁
+ * `$DSH_HOME/dsh-sync-lite` 是全机共用的一份插件数据根 —— 全局写锁
  * （`createHostMutationLock`）、SAFE MODE 落盘态（`bootStateDir`）、崩溃可续跑事务日志
  * （`JournalStore`）都长在这棵树上，拆开 = 拆锁 / 拆 SAFE MODE / 拆事务日志。
  * 但「同步到哪个仓库 / 用哪个 GitHub token / 勾了哪些分区 / 自动同步开没开」是**某个档案
@@ -42,23 +42,23 @@ export const SYNC_SCOPES_DIR_NAME = 'sync-profiles'
  * token 只经 credentialRef 读写（写入由请求体触发，读取在每次 git 网络操作时 resolve），
  * 永不进 repoUrl / argv / commit / 同步文件 / 日志。
  */
-export const SYNC_CREDENTIAL_REF = 'DSH_CONFIG_MANAGER_SYNC_TOKEN'
+export const SYNC_CREDENTIAL_REF = 'DSH_SYNC_LITE_SYNC_TOKEN'
 
 /**
  * WebDAV 通道口令的独立 DSH credentials 引用（与 git token 槽位分离）。
  * 口令只经 credentialRef 读写，永不进 URL / 请求头 / 日志。
  */
-export const SYNC_WEBDAV_CREDENTIAL_REF = 'DSH_CONFIG_MANAGER_SYNC_WEBDAV_PASSWORD'
+export const SYNC_WEBDAV_CREDENTIAL_REF = 'DSH_SYNC_LITE_SYNC_WEBDAV_PASSWORD'
 
 /**
  * 同步快照「加密密码 / 解密密码」的 DSH credentials 引用名前缀（按通道各自独立）。
  *
  * 为什么放 DSH credentials：加密/解密密码跨会话必须可用（否则每次推送都要重新输入），
  * 但**绝不允许**写进 sync-selection.json 一类同步文件（那等于把密码推上远端）。
- * 引用名形如 DSH_CONFIG_MANAGER_SYNC_ENCRYPT_PASSWORD_GIT。
+ * 引用名形如 DSH_SYNC_LITE_SYNC_ENCRYPT_PASSWORD_GIT。
  */
-export const SYNC_ENCRYPT_PASSWORD_REF_PREFIX = 'DSH_CONFIG_MANAGER_SYNC_ENCRYPT_PASSWORD'
-export const SYNC_DECRYPT_PASSWORD_REF_PREFIX = 'DSH_CONFIG_MANAGER_SYNC_DECRYPT_PASSWORD'
+export const SYNC_ENCRYPT_PASSWORD_REF_PREFIX = 'DSH_SYNC_LITE_SYNC_ENCRYPT_PASSWORD'
+export const SYNC_DECRYPT_PASSWORD_REF_PREFIX = 'DSH_SYNC_LITE_SYNC_DECRYPT_PASSWORD'
 
 /** 作用域后缀分隔符（`__` 在 env-var 形态里合法，且不可能与历史槽位名撞车） */
 const SCOPE_SUFFIX_SEP = '__'
@@ -126,7 +126,7 @@ export interface SyncScope {
 /**
  * 由插件数据根与档案名算出同步作用域。
  *
- * @param dataDir 插件数据根（`$DSH_HOME/dsh-config-manager` 或 `config.dataDir`）
+ * @param dataDir 插件数据根（`$DSH_HOME/dsh-sync-lite` 或 `config.dataDir`）
  * @param profile 宿主给的档案名（`host.profile`）；缺省 / 非法 = 默认档案
  */
 export function syncScopeFor(dataDir: string, profile?: unknown): SyncScope {

@@ -85,7 +85,7 @@ function base64ToBytes(b64: string): Uint8Array {
 }
 
 /** 本地插件 tarball 解包到 homeDir 内的固定缓存目录（相对 $DSH_HOME）。 */
-export const LOCAL_TARBALL_CACHE_REL = 'dsh-config-manager/local-plugins';
+export const LOCAL_TARBALL_CACHE_REL = 'dsh-sync-lite/local-plugins';
 
 /** 按包名取出备份内的 tarball 条目（不存在返回 undefined）。 */
 function tarballOf(data: PluginsSection, pkgName: string): LocalPluginTarball | undefined {
@@ -102,12 +102,12 @@ export function localTarballCacheName(relativePath: string): string {
 }
 
 /**
- * 把备份内的 tarball 写入 `$DSH_HOME/dsh-config-manager/local-plugins/<name>`，
+ * 把备份内的 tarball 写入 `$DSH_HOME/dsh-sync-lite/local-plugins/<name>`，
  * 返回**绝对路径**（供 `file:` spec 使用）。
  *
  * 为什么写进 $DSH_HOME 内：`ctx.target.fs` 是「限定在 home 根内」的门面
  * （`DshFileSystemFacade.abs()` 对根外路径抛 fsPathEscape），写 homeDir 外会被拒。
- * 该目录同时落在既有保留区内（`dsh-config-manager/`），随 self 分区语义一致。
+ * 该目录同时落在既有保留区内（`dsh-sync-lite/`），随 self 分区语义一致。
  */
 async function writeLocalTarball(
   ctx: ImportContext,
@@ -463,7 +463,7 @@ export class PluginsAdapter implements ConfigAdapter<PluginsSection> {
   /** T1：本地源（link:/file:）插件打包钩子；未注入 = 不打包（保持改造前行为） */
   private readonly localPack: LocalPluginPackHook | undefined;
 
-  constructor(selfName: string = 'dsh-config-manager', localPack?: LocalPluginPackHook) {
+  constructor(selfName: string = 'dsh-sync-lite', localPack?: LocalPluginPackHook) {
     this.selfName = selfName;
     this.localPack = localPack;
   }

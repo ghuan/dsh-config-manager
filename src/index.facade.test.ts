@@ -550,7 +550,7 @@ test('回退 fork：两条 cwd 来源都拿不到 ⇒ 如实失败，并把**具
       childSessionId: 'child-lost',
       warning: 'workspace-attach-failed:cwd-unavailable',
     })
-    const log = readFileSync(join(home, 'dsh-config-manager', 'logs', 'rewind-workspace-attach.jsonl'), 'utf8')
+    const log = readFileSync(join(home, 'dsh-sync-lite', 'logs', 'rewind-workspace-attach.jsonl'), 'utf8')
     assert.match(log, /"childId":"child-lost"/)
     assert.match(log, /"reason":"cwd-unavailable"/)
     assert.match(log, /child\(/, 'detail 必须带子会话那一侧的读取细节，光有理由码不够排查')

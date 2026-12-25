@@ -12,7 +12,7 @@ import { makeContext } from './test-helpers.ts';
 import type { PluginDataSource } from '../core/plugin-data-registry.ts';
 
 const bytes = (s: string): Uint8Array => Buffer.from(s, 'utf8');
-const LEDGER_REL = 'plugin-data/dsh-config-manager/declarations.json';
+const LEDGER_REL = 'plugin-data/dsh-sync-lite/declarations.json';
 
 function ctxFor(home: string) {
   const ctx = makeContext('win32', home);
@@ -109,10 +109,10 @@ test('漂移：第一次记台账，下次声明改名时按稳定 id 报「改�
 
 test('自查目录：本插件自己的声明台账永不被当成第三方数据收走', async () => {
   const ctx = ctxFor('C:\\Users\\alice');
-  await ctx.fs.writeFile('profiles/web/package.json', bytes('{"dependencies":{"dsh-config-manager":"0.13.0"}}'));
+  await ctx.fs.writeFile('profiles/web/package.json', bytes('{"dependencies":{"dsh-sync-lite":"0.13.0"}}'));
   await ctx.fs.writeFile(
-    'profiles/web/node_modules/dsh-config-manager/package.json',
-    bytes('{"name":"dsh-config-manager","dsh":{"dataDirs":[{"path":"plugin-data/dsh-config-manager"}]}}'),
+    'profiles/web/node_modules/dsh-sync-lite/package.json',
+    bytes('{"name":"dsh-sync-lite","dsh":{"dataDirs":[{"path":"plugin-data/dsh-sync-lite"}]}}'),
   );
   await ctx.fs.writeFile(LEDGER_REL, bytes('{"version":1,"packages":{}}'));
   const adapter = new PluginDataAdapter('pluginData', { env: {} });

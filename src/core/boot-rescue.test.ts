@@ -55,12 +55,12 @@ const PROFILE = 'web';
 
 /** 救援插件自身的挂载描述（宿主传入；packageName 与 profile package.json 的 bundles 条目比对） */
 const RESCUE_MOUNT: RescueSelfMount = {
-  packageName: 'dsh-config-manager',
-  row: { id: 'config-manager', name: 'dsh-config-manager' },
+  packageName: 'dsh-sync-lite',
+  row: { id: 'config-manager', name: 'dsh-sync-lite' },
 };
 
 /** 救援 patch 头注释锚点（正文由 core 生成，测试只锚定首行 + 生效行） */
-const RESCUE_HEAD = '# dsh-config-manager RESCUE MODE';
+const RESCUE_HEAD = '# dsh-sync-lite RESCUE MODE';
 
 /** 三处原件（package.json 故意用单行/非 2 空格缩进，用于验证「无裁剪不重写」与逐字节还原） */
 const ORIGINAL_PROFILE_PATCH = '# profile patch\n- name: config-manager\n  config: { keepMe: true }\n';
@@ -70,10 +70,10 @@ const ORIGINAL_PACKAGE_JSON =
 
 /** bundles 里含本插件（bundle 层已挂载）的 package.json */
 const PACKAGE_JSON_WITH_SELF_BUNDLE =
-  '{"name":"dsh-profile-web","private":true,"dsh":{"profile":{"bundles":["good-bundle","dsh-config-manager"]}}}\n';
+  '{"name":"dsh-profile-web","private":true,"dsh":{"profile":{"bundles":["good-bundle","dsh-sync-lite"]}}}\n';
 
 /** 默认备份目录（相对 homeDir 的 posix 路径，与实现的缺省约定一致） */
-const DEFAULT_BACKUP_DIR_REL = 'dsh-config-manager/transactions/rescue-backups';
+const DEFAULT_BACKUP_DIR_REL = 'dsh-sync-lite/transactions/rescue-backups';
 
 type EnterFailure = Extract<RescueEnterResult, { ok: false }>;
 type ExitFailure = Extract<RescueExitResult, { ok: false }>;
@@ -170,7 +170,7 @@ async function assertRescuePatch(file: string, selfInBundles: boolean): Promise<
     assert.equal(body, '[]', 'bundle 层已挂载本插件 → patch 层必须写空列表');
     return;
   }
-  assert.equal(body, "- insert:\n    - id: 'config-manager'\n      name: 'dsh-config-manager'");
+  assert.equal(body, "- insert:\n    - id: 'config-manager'\n      name: 'dsh-sync-lite'");
 }
 
 async function enterOk(opts: RescueEnterOptions): Promise<RescueState> {
@@ -555,7 +555,7 @@ test('B-13 enterRescueMode：无裁剪 → 保持原字节（不重写 package.j
   assert.equal(await readText(p2.packageJson), ORIGINAL_PACKAGE_JSON, '缺省 resolver = 不裁剪');
 });
 
-test('B-14 enterRescueMode：缺省备份目录 = <homeDir>/dsh-config-manager/transactions/rescue-backups', async (t) => {
+test('B-14 enterRescueMode：缺省备份目录 = <homeDir>/dsh-sync-lite/transactions/rescue-backups', async (t) => {
   const homeDir = await makeHome(t);
   const p = targets(homeDir);
   await seedOriginals(homeDir);
@@ -621,8 +621,8 @@ test('B-22 rescueMount：本插件已在 bundles 里 → patch 只写空列表�
 test('B-23 rescueMount：package.json 缺失 / bundles 非数组 → 回退 patch 层挂载行', async (t) => {
   const cases: (string | undefined)[] = [
     undefined, // 无 package.json
-    '{"name":"dsh-profile-web","dsh":{"profile":{"bundles":"dsh-config-manager"}}}\n', // 字符串
-    '{"name":"dsh-profile-web","dsh":{"profile":{"bundles":{"0":"dsh-config-manager"}}}}\n', // 对象
+    '{"name":"dsh-profile-web","dsh":{"profile":{"bundles":"dsh-sync-lite"}}}\n', // 字符串
+    '{"name":"dsh-profile-web","dsh":{"profile":{"bundles":{"0":"dsh-sync-lite"}}}}\n', // 对象
   ];
   for (const pkgText of cases) {
     const homeDir = await makeHome(t);
@@ -645,10 +645,10 @@ test('B-23 rescueMount：package.json 缺失 / bundles 非数组 → 回退 patc
 test('B-24 restrictToRescueBundles：只留 DSH 核心与救援插件自身', () => {
   assert.deepEqual(RESCUE_KEEP_BUNDLE_PREFIXES, ['@deepseek-ai/']);
   const r = restrictToRescueBundles(
-    ['@deepseek-ai/dsh-base', 'dshmarket', 'dsh-config-manager', 'dsh-agy-link', '@deepseek-ai/dsh-web-app'],
-    'dsh-config-manager',
+    ['@deepseek-ai/dsh-base', 'dshmarket', 'dsh-sync-lite', 'dsh-agy-link', '@deepseek-ai/dsh-web-app'],
+    'dsh-sync-lite',
   );
-  assert.deepEqual(r.kept, ['@deepseek-ai/dsh-base', 'dsh-config-manager', '@deepseek-ai/dsh-web-app'], '保序保留核心 + 自身');
+  assert.deepEqual(r.kept, ['@deepseek-ai/dsh-base', 'dsh-sync-lite', '@deepseek-ai/dsh-web-app'], '保序保留核心 + 自身');
   assert.deepEqual(r.pruned, [
     { name: 'dshmarket', reason: 'rescue-disabled' },
     { name: 'dsh-agy-link', reason: 'rescue-disabled' },
@@ -672,7 +672,7 @@ test('B-25 enterRescueMode(disableUserBundles)：用户插件被移出 bundles�
   await writeFileDeep(p.homePatch, ORIGINAL_HOME_PATCH);
   await writeFileDeep(p.packageJson, JSON.stringify({
     name: 'dsh-profile-web',
-    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dshmarket', 'dsh-config-manager', 'dsh-agy-link'] } },
+    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dshmarket', 'dsh-sync-lite', 'dsh-agy-link'] } },
   }) + '\n');
 
   const state = await enterOk(enterOpts(homeDir, backupDir, {
@@ -683,7 +683,7 @@ test('B-25 enterRescueMode(disableUserBundles)：用户插件被移出 bundles�
   const written = JSON.parse(await readText(p.packageJson)) as { dsh: { profile: { bundles: unknown } } };
   assert.deepEqual(
     written.dsh.profile.bundles,
-    ['@deepseek-ai/dsh-base', 'dsh-config-manager'],
+    ['@deepseek-ai/dsh-base', 'dsh-sync-lite'],
     'bundles 必须收窄为 DSH 核心 + 本插件（且是扁平 string[]）',
   );
   assert.deepEqual(state.prunedBundles, [
@@ -767,7 +767,7 @@ test('B-27 disableUserBundles：被禁用的包必须同时从 dependencies 摘�
   const ORIGINAL = JSON.stringify({
     name: 'dsh-profile-web',
     dependencies: { '@deepseek-ai/dsh-base': '0.1.0-rc.1', dshmarket: '^1.49.0', 'keep-me': '^2.0.0' },
-    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dshmarket', 'dsh-config-manager'] } },
+    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dshmarket', 'dsh-sync-lite'] } },
   }) + '\n';
   await writeFileDeep(p.profilePatch, ORIGINAL_PROFILE_PATCH);
   await writeFileDeep(p.packageJson, ORIGINAL);
@@ -781,7 +781,7 @@ test('B-27 disableUserBundles：被禁用的包必须同时从 dependencies 摘�
     dependencies: Record<string, string>;
     dsh: { profile: { bundles: string[] } };
   };
-  assert.deepEqual(written.dsh.profile.bundles, ['@deepseek-ai/dsh-base', 'dsh-config-manager']);
+  assert.deepEqual(written.dsh.profile.bundles, ['@deepseek-ai/dsh-base', 'dsh-sync-lite']);
   assert.equal('dshmarket' in written.dependencies, false, '被禁用的包的依赖行必须摘掉');
   assert.equal(written.dependencies['@deepseek-ai/dsh-base'], '0.1.0-rc.1', '核心依赖行不得被动');
   assert.equal(written.dependencies['keep-me'], '^2.0.0', '无关依赖行不得被动');

@@ -28,7 +28,7 @@ interface Fixture {
 async function makeFixture(): Promise<Fixture> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cm-rollback-file-diff-'))
   const homeDir = path.join(root, 'home')
-  const dataDir = path.join(homeDir, 'dsh-config-manager')
+  const dataDir = path.join(homeDir, 'dsh-sync-lite')
   const workspaceDir = path.join(root, 'ws')
   await fs.mkdir(workspaceDir, { recursive: true })
   await fs.writeFile(path.join(workspaceDir, 'a.txt'), 'A1\nA2\n')

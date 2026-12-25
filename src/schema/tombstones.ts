@@ -5,7 +5,7 @@
  * 设计（借鉴 uagent-sync workspace-state-codec）：墓碑按 kind+id 去重，
  * 过滤时把恢复数据里的条目映射为 {kind, id} 键，命中墓碑的条目剔除。
  *
- * 持久化：<dataDir>/tombstones.json（self 分区数据目录 $DSH_HOME/dsh-config-manager/ 下）。
+ * 持久化：<dataDir>/tombstones.json（self 分区数据目录 $DSH_HOME/dsh-sync-lite/ 下）。
  * 本模块零依赖（不 import node 模块 / 核心层类型），fs 由调用方注入，
  * 纯逻辑可独立测试；dataDir 与文件名形态由调用方保持一致。
  *

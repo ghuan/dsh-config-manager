@@ -13,7 +13,6 @@ import { Modal } from '../common/primitives/Modal.tsx'
 import { Select } from '../common/primitives/Select.tsx'
 import { SYNC_CREDENTIAL_REF, SYNC_WEBDAV_CREDENTIAL_REF } from './sync-api.ts'
 import type { SyncApi, SyncStatusResponse } from './sync-api.ts'
-import { SyncRepositoryPicker } from './SyncRepositoryPicker.tsx'
 import {
   cloudIssueKey, cloudSecretRefName, presetById, presetIdForUrl, privateRepoHint,
   S3_PROVIDER_LABEL_KEY, SYNC_CHANNEL_LABEL_KEY, WEBDAV_PRESETS,
@@ -144,17 +143,8 @@ export function ChannelConfigDialog({ open, onClose, api, t, uiT, form, cloudIss
       {channel === 'git' && (
         <>
           <span className={css.groupLabel}>{t('config.title')}</span>
-          {/* 仓库选择器：选择已有私有仓库 / 新建私有仓库（手填地址仍保留在下方 —— ssh、
-              本地路径、不在列表里的仓库都得能填） */}
-          <SyncRepositoryPicker
-            open={open}
-            api={api}
-            t={t}
-            repoUrl={repoUrl}
-            signedIn={githubSignedIn}
-            busy={busy}
-            onPick={(cloneUrl) => { onFormChange({ repoUrl: cloneUrl }) }}
-          />
+          {/* 仓库地址手填（dsh-sync-lite 瘦身版：「选择已有仓库 / 新建仓库」两条端点已随
+              宿主 /sync/github/repositories 裁剪一并移除，ssh / 本地路径 / 任何仓库都能填） */}
           <div className={css.field}>
             <span className={css.fieldLabel} title={t('config.repoUrlHint')}>{t('config.repoUrl')}</span>
             <input aria-label={t('config.repoUrl')}
@@ -376,7 +366,7 @@ export function ChannelConfigDialog({ open, onClose, api, t, uiT, form, cloudIss
               type="text"
               className={css.input}
               value={s3Bucket}
-              placeholder="dsh-config-manager"
+              placeholder="dsh-sync-lite"
               disabled={busy}
               onChange={(e: ChangeEvent<HTMLInputElement>) => { onFormChange({ s3Bucket: e.target.value }) }}
             />
@@ -387,7 +377,7 @@ export function ChannelConfigDialog({ open, onClose, api, t, uiT, form, cloudIss
               type="text"
               className={css.input}
               value={s3Prefix}
-              placeholder="dsh-config-manager"
+              placeholder="dsh-sync-lite"
               disabled={busy}
               onChange={(e: ChangeEvent<HTMLInputElement>) => { onFormChange({ s3Prefix: e.target.value }) }}
             />

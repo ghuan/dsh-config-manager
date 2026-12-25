@@ -1,29 +1,15 @@
 /**
- * 路由表装配点（W1）：把按域拆分的组文件拼成一张路由表。
+ * 路由表装配点（瘦身版）：只保留「导入/恢复 + 远程同步 + 偏好 + 路径选择」四组。
  *
- * 顺序对匹配无影响：DSH webServer 的契约是「命名路由必须互不相同，注册顺序不影响请求」
- * （见 @deepseek-ai/dsh-host-webserver 的 WebServer 文档）。src/index.ts 保留的 7 条被源码级
- * 守卫按文件窗口钉住，其余 92 条在这里组装（总数 99：含 path-browse、coverage-audit、sync/v2 run/versions/ledger/namespace
- * 与 sync/v2 snapshot-objects）。
+ * 原上游按 14 个域组装 99 条路由；fork 物理删除了 market / foreign / profiles / backup
+ * （定时备份）/ recovery / audit / snapshots（产物库）/ session-export / sync-v2 / consult
+ * 域后，只剩这四组。需要找回删掉的域时，从 git 历史按文件 cherry-pick。
  */
 import type { WebRoute } from './kit.ts'
 import type { RoutesEnv } from './context.ts'
 import { importRoutes } from './import.ts'
-import { snapshotRoutes } from './snapshots.ts'
-import { profileRoutes } from './profiles.ts'
-import { backupRoutes } from './backup.ts'
-import { consultRoutes } from './consult.ts'
-import { foreignRoutes } from './foreign.ts'
 import { syncRoutes } from './sync.ts'
-import { syncV2Routes } from './sync-v2.ts'
-import { prefsRoutes } from './prefs.ts'
-import { marketRoutes } from './market.ts'
-import { meRoutes } from './me.ts'
-import { historyRoutes } from './history.ts'
-import { recoveryRoutes } from './recovery.ts'
-import { sessionExportRoutes } from './session-export.ts'
 import { pathBrowseRoutes } from './path-browse.ts'
-import { auditRoutes } from './audit.ts'
 import { scheduleAttachmentRefWarmup } from '../adapters/attachments.ts'
 
 export function buildRoutes(env: RoutesEnv): WebRoute[] {
@@ -33,20 +19,7 @@ export function buildRoutes(env: RoutesEnv): WebRoute[] {
   scheduleAttachmentRefWarmup(env.host)
   return [
     ...importRoutes(env),
-    ...snapshotRoutes(env),
-    ...profileRoutes(env),
-    ...backupRoutes(env),
-    ...consultRoutes(env),
-    ...foreignRoutes(env),
     ...syncRoutes(env),
-    ...syncV2Routes(env),
-    ...prefsRoutes(env),
-    ...marketRoutes(env),
-    ...meRoutes(env),
-    ...historyRoutes(env),
-    ...recoveryRoutes(env),
-    ...sessionExportRoutes(env),
     ...pathBrowseRoutes(env),
-    ...auditRoutes(env),
   ]
 }

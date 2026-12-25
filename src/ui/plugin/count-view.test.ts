@@ -114,6 +114,6 @@ test('纯函数：不修改入参', () => {
 
 test('常量与适配器同口径：插件分区 id / 缺省自身包名', () => {
   assert.equal(PLUGIN_SECTION, 'plugins')
-  assert.equal(DEFAULT_PLUGIN_SELF_NAME, 'dsh-config-manager')
+  assert.equal(DEFAULT_PLUGIN_SELF_NAME, 'dsh-sync-lite')
   assert.equal(PLUGINS_EXCLUDES_SELF_KEY, 'overview.sections.pluginsExcludesSelf')
 })

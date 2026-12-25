@@ -387,7 +387,7 @@ test('GET /disk-usage：HTTP 报告如实包含回滚点库与遗留数据（两
       // 与生产同语义的「直通」包壳（本组 handler 只用它包裹写路由）
       withMutationGate: (_op: string, handler: unknown) => handler,
     };
-    const route = routeByPath(backupRoutes(env as never), '/api/dsh-config-manager/disk-usage');
+    const route = routeByPath(backupRoutes(env as never), '/api/dsh-sync-lite/disk-usage');
     const res = fakeResponse();
     await route.handler(fakeRequest(), res.res);
     assert.equal(res.status(), 200);

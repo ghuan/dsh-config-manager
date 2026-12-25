@@ -63,7 +63,7 @@ test('computeSnapshotMeta: hash 与分区内容一一对应，内容变化 → h
 test('manifestSummaryFrom: 从导出 Manifest 提取摘要（只含启用分区）', () => {
   const manifest: Manifest = {
     schemaVersion: 1,
-    exporter: { name: 'dsh-config-manager', version: '0.1.0' },
+    exporter: { name: 'dsh-sync-lite', version: '0.1.0' },
     source: { dshVersion: '2.0.0', platform: 'linux', arch: 'x64' },
     exportedAt: '2026-08-16T12:00:00.000Z',
     sections: {

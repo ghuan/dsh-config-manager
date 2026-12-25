@@ -30,7 +30,7 @@ interface Fixture { root: string; dataDir: string; homeDir: string; ws: string; 
 async function makeFixture(): Promise<Fixture> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cm-interrupted-')))
   const homeDir = path.join(root, 'home')
-  const dataDir = path.join(homeDir, 'dsh-config-manager')
+  const dataDir = path.join(homeDir, 'dsh-sync-lite')
   const ws = path.join(root, 'ws')
   await fs.mkdir(ws, { recursive: true })
   const storeDir = path.join(dataDir, 'rollback-points')

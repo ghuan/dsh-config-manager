@@ -1,8 +1,8 @@
 /**
- * dsh-config-manager — host half.
+ * dsh-sync-lite — host half.
  *
  * Mounts the backup / export / import engine (src/core Exporter + Importer
- * three-stage flow) behind the `/api/dsh-config-manager/*` route family that
+ * three-stage flow) behind the `/api/dsh-sync-lite/*` route family that
  * the browser half (`./client`) calls, and wraps the real DSH host services
  * into the engine's `HostContext` facade (src/core/types.ts):
  *
@@ -19,7 +19,7 @@
  * Security posture (mirrors the verified @linxin666/dsh-ssh@0.1.12 routes):
  *  - the trust fence is installed once in the kit (loopback/same-origin → 403, method
  *    allowlist → 405); it — not the DSH cookie — is the auth boundary: DEVELOPERS.md §认证边界;
- *  - uploads/exported ZIPs are staged under $DSH_HOME/dsh-config-manager/{tmp,exports}
+ *  - uploads/exported ZIPs are staged under $DSH_HOME/dsh-sync-lite/{tmp,exports}
  *    and every `path`/`zipPath` reference is confined to those roots;
  *  - the encryption password is in-memory only: used to derive the AES-256-GCM
  *    key for secrets.enc, never written to any file, manifest, or log;
@@ -60,41 +60,22 @@ import { installWebPortWhenReady } from './core/web-port-ready.ts'
 import type { RouteEnvInferred, SelectionView } from './routes/context.ts'
 export type { RouteEnvInferred }
 import { buildRoutes } from './routes/index.ts'
-import { makeSyncV2Engine, makeSectionScanLocal, makeScanScope, makeHostRestoreVersion, createSyncV2RunHost, makeHostV2AutosyncRunner, makeHostPluginPolicy, makeLocalObjectIndex, createHostRemoteChangeProbe } from './sync/v2/engine/assemble.ts'
-import { createHostPinnedRemoteCommitTreeSource } from './sync/v2/engine/remote-commit-tree-source.ts'
-import { configureSyncV2QueueLocks, bindSyncV2LockContext } from './sync/v2/engine/queue-registry.ts'
-import { createAgentToolDeps } from './routes/model-tools-deps.ts'
 import { Exporter, FileSnapshotStore, Importer, verifySnapshot } from './core/index.ts'
-import { DshProfileLauncher, DshProfileManager, DshProfileRuntimeRegistry } from './profiles/index.ts'
-import { cleanupCaches } from './core/cache-cleaner.ts'
 // tech-debt #23：宿主调度器下沉（纯调度语义可单测，index.ts 只留一次装配）。
-import { createCacheCleanupScheduler } from './core/host-schedulers/cache-cleanup.ts'
-import { createHostLifecycle, type HostLifecycle, type StartupVerdict } from './core/host-schedulers/lifecycle-hooks.ts'
-import {
-  createMarketCacheLayout,
-  marketItemCached,
-  pruneStagedMarketZips as pruneMarketStagedZips,
-  readMarketCacheIndexText,
-  writeMarketItemCache,
-} from './core/host-schedulers/market-cache.ts'
-import { isValidSnapshotId, planRestore } from './core/restore.ts'
-import { rollback as performRollback } from './core/rollback.ts'
+import { isValidSnapshotId } from './core/restore.ts'
 import { beginExportRead, openExportRun } from './routes/export-gate.ts'
 // Phase 1 P0-1/P0-2：配置生命周期（自动快照 / 撤销 / 重做）与 P0-5 崩溃归因；监听工厂用真 fs.watch 注入（core 侧只依赖抽象，便于测试驱动时序）。
 import { BOOT_STATE_DIR_NAME, LEGACY_BOOT_STATE_DIR_NAME, StartupClassifyTimeoutError, adoptLegacyBootState, adviceFor, beginBootState, computeBootAlert, createBootStateLifecycle, readBootState, resolveStartupClassifyTimeoutMs, withBootTimeout } from './core/crash-report.ts'
 // Phase 1 P0-3：启动救援模式（备份 patch/package.json → 写最小 patch → 中和 bundles）
 import { enterRescueMode, exitRescueMode, rescueAppliedInThisProcess, rescueModeStatus } from './core/boot-rescue.ts'
 import { auditBootSafety, type BootSafetyReport } from './core/boot-safety.ts'
-import { createRecoveryOrchestrator, type RecoveryExecutorFns } from './core/recovery-orchestrator.ts'
-import { JournalStore } from './core/journal.ts'
-import { RunRegistry, appendCurrentOperationLog, updateCurrentOperation } from './core/run-registry.ts'
-import { registerModelTools } from './core/model-tools.ts'
+import { RunRegistry } from './core/run-registry.ts'
 import { msgOf, zhMsg, type MsgFunc } from './core/messages.ts'
 import { readService } from './core/host-service.ts'
 import { enrichExportUnits, enrichPreviewSessions, previewActivityTimes, previewAdapterIdentityMigration } from './core/unit-enrichment.ts'
 import { DshWorkspaceFacade } from './core/host-workspace-facade.ts'
 import { isForbiddenAbsolutePath } from './core/plugin-data-registry.ts'
-import { createExitLockReleaser, createHostMutationLock, failureOfOkResult, reclaimStaleLockAtStartup, runTrackedMutation } from './core/env-lock-lifecycle.ts'
+import { createHostMutationLock, failureOfOkResult, reclaimStaleLockAtStartup, runTrackedMutation } from './core/env-lock-lifecycle.ts'
 import { engineMsg, getEngineLocale, setEngineLanguageSource, setEngineLocale } from './core/engine-locale.ts'
 import { RollbackAutoTracker, RollbackPointEngine, ROLLBACK_POINTS_DIR_NAME, rollbackSessionBindingOf, rollbackTrackedEventOf, type RollbackForkCarrier, type RollbackRewindResult } from './core/rollback-point.ts'
 import { ROLLBACK_ATTRIBUTION_FILE_NAME, RollbackWriteAttribution } from './core/rollback-attribution.ts'
@@ -106,7 +87,7 @@ import { cleanupAbortedInstall, hasDshBundlePatch, installAnchorFromProfileConte
 import { ImportUserSkippedError, type ConfigAdapter, type CredentialsFacade, type DataDirHint, type ExportUnit, type FileSystemFacade, type HostContext, type ImportDecisions, type ImportPlan, type NamedNamespaceInfo, type NamespaceInfo, type PatchFileFacade, type PluginInfo, type PluginsFacade, type SecretScanner, type SessionFormatDisposition, type SessionStoreFacade, type SettingsFacade, type SkillDefinitionView, type SkillStoreFacade, type SkillSummaryView, type WorkspaceFacade } from './core/types.ts'
 import { mergeIdentityMigrationPreviews, type IdentityMigrationPreview } from './core/selection-model.ts'
 import { PLUGIN_NPM_PACKAGE } from './core/update-check.ts'
-import { planSelfUpdate, runSelfUpdate, type SelfUpdateOutcome } from './core/self-update.ts'
+import type {} from '@deepseek-ai/dsh-session'
 import { createAdapters } from './adapters/index.ts'
 import { DshFileSystemFacade } from './adapters/host/fs-facade.ts'
 import { DshSessionStoreFacade } from './adapters/host/session-store-facade.ts'
@@ -127,26 +108,21 @@ import type { JournalRunContext } from './core/phase3-host.ts'
 import { classifyStartup, FAIL_CLOSED_STARTUP, resolveStartupSafeMode } from './core/startup-barrier.ts'
 import { GitTransport, type GitWorkDirFacts } from './sync/git/git-transport.ts'
 import { rebuildWorkdirChecked } from './sync/workdir/rebuild-guard.ts'
-import { V2GitWorkDir } from './sync/workdir/v2-workdir.ts'
 import { WebDavTransport } from './sync/webdav/webdav-transport.ts'
 import { S3Transport } from './sync/s3/s3-transport.ts'
 import { GistTransport } from './sync/gist/gist-transport.ts'
 import { DeviceFlowStore, GitHubAuthClient } from './sync/github-auth.ts'
 import { SyncEngine } from './sync/sync-engine.ts'
 import { SyncSessionStore } from './sync/sync-session.ts'
-import { AutoSyncScheduler } from './sync/autosync-scheduler.ts'
-import { BackupScheduler } from './sync/backup-scheduler.ts'
-import { readBackupSchedule } from './sync/backup-schedule-config.ts'
 import { readRollbackEnabledSync, readUiPrefs } from './sync/ui-prefs.ts'
-import { AUTO_BACKUP_PREFIX, isValidExportFileName, resolveNonCollidingExportName, writeBackupNote } from './sync/backup-files.ts'
+import { isValidExportFileName, resolveNonCollidingExportName, writeBackupNote } from './sync/backup-files.ts'
 import { DEFAULT_RETENTION_POLICY, selectPruneCandidatesByPolicy } from './sync/retention-policy.ts'
 import type { RetentionPolicy } from './sync/retention-policy.ts'
 import type { PruneSelector } from './core/backup.ts'
 import { selectPruneCandidates } from './core/backup.ts'
-import { appendAutosyncEntry } from './sync/sync-history.ts'
-import { MigrationStore, type MigrationKind, type MigrationResult, autosyncUnifiedHistoryInput, MIGRATION_HISTORY_DIR } from './core/migration-history.ts'
+import { MigrationStore, type MigrationKind, type MigrationResult, MIGRATION_HISTORY_DIR } from './core/migration-history.ts'
 import { createHistoryPruner } from './core/history-prune.ts'
-import { isWebDavConfig, isS3Config, isGistConfig, channelOf, SYNC_CHANNELS, GIST_PROVIDER, cloudSecretRef, readFullSyncConfig } from './sync/sync-config.ts'
+import { isWebDavConfig, isS3Config, isGistConfig, channelOf, SYNC_CHANNELS, GIST_PROVIDER, cloudSecretRef } from './sync/sync-config.ts'
 import {
   resolveSessionFormatDisposition,
   sessionFormatAbortResponse,
@@ -157,15 +133,7 @@ import { createPrepareSync } from './sync/config-issue-reporting.ts'
 import { AUTO_SYNC_OPT_IN_SECTIONS, defaultSyncSelection, effectiveSections, OPT_IN_SYNC_SECTIONS, readAllSyncSelections, readAllSyncSelectionsSync, readSyncSelection } from './sync/sync-selection.ts'
 import type { SyncSelection } from './sync/sync-selection.ts'
 import type { SyncTransport } from './sync/transport.ts'
-import { GitMarketReader } from './market/reader.ts'
-import { parseMarketIndex } from './market/index-parser.ts'
-import { prepareMarketItem } from './market/prepare.ts'
-import type { MarketIndex, MarketSummary } from './market/types.ts'
 import { GitHubAuthRest } from './market/github-repos.ts'
-import { MyRepoService } from './market/my-repo.ts'
-import { createGitFileWriter } from './market/git-file-writer.ts'
-import { parseGitHubRepoUrl } from './market/repo-url.ts'
-import { StarCache } from './market/star-cache.ts'
 import { createConfiguredSecretScanner, type ConfiguredSecretPatterns } from './security/secret-scanner.ts'
 import { isFileSection, SECTION_IDS } from './schema/config.ts'; import { buildSyncSectionCatalog } from './schema/section-catalog.ts'  // 体量棘轮（3782）已零余量：新 import 一律并入本行，别新起一行
 import { stringifyJsonSafe } from './utils/json.ts'
@@ -173,16 +141,15 @@ import type { SectionId } from './schema/types.ts'
 import { formatDateOnly } from './utils/time.ts'
 import { createLogger, parseLogLevel, type Logger } from './utils/logger.ts'
 // 与 HTTP 路径**同一份**「运行中对话」判据（命令入口绝不能各写一套）
-import { sessionActiveDenied, sessionActiveGateApplies } from './routes/recovery.ts'
 
 // P4：路由组共享的纯工具已下沉到 routes/route-support.ts —— 组文件不再反向 import 本文件。
-import { ROUTE_TIMEOUT_MS, credentialRef, decryptErrorText, executeRestorePlan, isControlledPath, makeRestoreExecutor, safeCredentialRef, settleThenRemove, syncPasswordRef, tryDecryptCredentials, withImportReadTimeout, withTimeout } from './routes/route-support.ts'
+import { ROUTE_TIMEOUT_MS, credentialRef, decryptErrorText, isControlledPath, safeCredentialRef, settleThenRemove, tryDecryptCredentials, withImportReadTimeout, withTimeout } from './routes/route-support.ts'
 // per-profile 同步作用域：单一实现见 src/sync/sync-scope.ts
 import type { SyncScope } from './sync/sync-scope.ts'
 import { profileFallbackWarning, resolveProfileNameWithSource, syncScopeWithSourceFor } from './sync/sync-scope-status.ts'
 import { bootSyncScope, makeSyncCredentialViews } from './sync/sync-scope-boot.ts'
-export { ROUTE_TIMEOUT_MS, REVIEW_KINDS, SYNC_CREDENTIAL_REF, SYNC_ENCRYPT_PASSWORD_REF_PREFIX, SYNC_DECRYPT_PASSWORD_REF_PREFIX, SYNC_WEBDAV_CREDENTIAL_REF, SyncRouteError, buildAutosyncStatus, buildAutosyncStatusByChannel, buildFileDiffBody, buildRestoreBody, credentialRef, decryptErrorText, executeRestorePlan, extractSyncSections, extractSyncSessions, isAutosyncInterval, isControlledPath, isGitHubAuthMissing, isToolchainChangeItem, makeRestoreExecutor, parseMeForm, planToConfirmItems, safeCredentialRef, sessionHealthNextSteps, syncPasswordRef, tryDecryptCredentials, withTimeout, writeProfileError, writeRequestBodyToFile, writeSyncRouteError } from './routes/route-support.ts'
-export type { AutosyncStatusResponse, BuildFileDiffBodyResult, BuildRestoreBodyResult, RestoreExecutor, SyncConfirmItem } from './routes/route-support.ts'
+export { ROUTE_TIMEOUT_MS, REVIEW_KINDS, SYNC_CREDENTIAL_REF, SYNC_ENCRYPT_PASSWORD_REF_PREFIX, SYNC_DECRYPT_PASSWORD_REF_PREFIX, SYNC_WEBDAV_CREDENTIAL_REF, SyncRouteError,  buildFileDiffBody, buildRestoreBody, credentialRef, decryptErrorText, executeRestorePlan, extractSyncSections, extractSyncSessions,  isControlledPath, isGitHubAuthMissing, isToolchainChangeItem, makeRestoreExecutor,  planToConfirmItems, safeCredentialRef, sessionHealthNextSteps, syncPasswordRef, tryDecryptCredentials, withTimeout,  writeRequestBodyToFile, writeSyncRouteError } from './routes/route-support.ts'
+export type { BuildFileDiffBodyResult, BuildRestoreBodyResult, RestoreExecutor, SyncConfirmItem } from './routes/route-support.ts'
 
 /* ---------------------------------------------------------------- identity */
 
@@ -196,17 +163,15 @@ export const inject = ['settings', 'credentials']
 export const PLUGIN_VERSION = '0.17.0'
 
 /** Plugin own package name — excluded from its own exported plugins list. */
-const PLUGIN_NAME = 'dsh-config-manager'
+const PLUGIN_NAME = 'dsh-sync-lite'
 
 /**
  * Star 引导弹窗指向的 GitHub 仓库（用户引导点 Star 的目标）。
  * 与 package.json 的 repository 字段保持一致；界面不可改（硬编码，参照
  * 「一键上传」目标仓库先例）。仅在 GET /star-prompt 响应中返回，供弹窗按钮跳转。
  */
-export const STAR_PROMPT_REPO_URL = 'https://github.com/xiajiajun516/dsh-config-manager'
+export const STAR_PROMPT_REPO_URL = 'https://github.com/xiajiajun516/dsh-sync-lite'
 
-/** 缓存自动清理周期：24 小时（启动即清一次 + 此后每日一次；与 cache-cleaner 保留期独立） */
-const CACHE_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 /**
  * 内置 GitHub OAuth App 的 client_id（「使用 GitHub 登录」device flow 缺省值）。
@@ -220,7 +185,7 @@ export const DEFAULT_GITHUB_CLIENT_ID = 'Ov23liq4i7n8UsylGRfb'
 export interface Config {
   /** Master switch; defaults to true. */
   enabled?: boolean
-  /** Data root override; defaults to $DSH_HOME/dsh-config-manager. */
+  /** Data root override; defaults to $DSH_HOME/dsh-sync-lite. */
   dataDir?: string
   /** 管理的 profile 名（插件依赖读写/安装目标）；缺省取启动参数 --profile，再缺省 'web'。 */
   profile?: string
@@ -262,13 +227,13 @@ export interface Config {
  * 新增一条 API 只需那一条声明，不再有「常量表 + 路由对象」两处要同步。
  */
 export const API = {
-  status: '/api/dsh-config-manager/status',
-  export: '/api/dsh-config-manager/export',
-  exportPreview: '/api/dsh-config-manager/export-preview',
-  analyze: '/api/dsh-config-manager/analyze',
-  plan: '/api/dsh-config-manager/plan',
-  crash: '/api/dsh-config-manager/crash',
-  rescue: '/api/dsh-config-manager/rescue',
+  status: '/api/dsh-sync-lite/status',
+  export: '/api/dsh-sync-lite/export',
+  exportPreview: '/api/dsh-sync-lite/export-preview',
+  analyze: '/api/dsh-sync-lite/analyze',
+  plan: '/api/dsh-sync-lite/plan',
+  crash: '/api/dsh-sync-lite/crash',
+  rescue: '/api/dsh-sync-lite/rescue',
 } as const
 
 
@@ -700,8 +665,8 @@ export class ConfigManagerHostContext implements HostContext {
     this.msg = engineMsg
     // 日志级别缺省 warn：启动 dsh web 后控制台只留 warn/error —— 挂载横幅、调度器跳过、
     // 导出/备份完成等常规 info 不再刷屏（用户要求移除启动后的日志噪音）；
-    // 排查时 DSH_CONFIG_MANAGER_LOG_LEVEL=info|debug 恢复逐条输出。
-    this.log = createLogger({ level: parseLogLevel(process.env.DSH_CONFIG_MANAGER_LOG_LEVEL) })
+    // 排查时 DSH_SYNC_LITE_LOG_LEVEL=info|debug 恢复逐条输出。
+    this.log = createLogger({ level: parseLogLevel(process.env.DSH_SYNC_LITE_LOG_LEVEL) })
     if (this.sessionFormatVersion === undefined) {
       // 绝不静默：解析不到就明说体检不可用（用户仍能导出/导入，只是拿不到格式告警），
       // 并把已尝试的路径一并给出。
@@ -771,12 +736,8 @@ interface RoutesDeps {
   syncRootDir: string
   /** 本档案的凭据槽位与作用域助手（token / WebDAV 口令 / 加解密密码 / 云端点密钥） */
   syncScope: SyncScope
-  /** m-market：市场目录（$DSH_HOME/dsh-config-manager/market；其下 config/ 与 cache/） */
-  marketDir: string
-  /** 插件数据根目录（$DSH_HOME/dsh-config-manager；F1 vault 镜像目录 = <dataDir>/vault） */
+  /** 插件数据根目录（$DSH_HOME/dsh-sync-lite；F1 vault 镜像目录 = <dataDir>/vault） */
   dataDir: string
-  /** 本实例的 web 端口（惰性；webServer 就绪前为 null）——运行注册表的心跳要带上它 */
-  runtimePort?: () => number | null
   /** F2 强化 Secret 扫描器（含部署者 personalPatterns）；缺省 = 默认扫描器 */
   scanner?: SecretScanner
   /** m-sync-ui：原始 DSH credentials（resolve token / set token / describe 状态） */
@@ -784,8 +745,6 @@ interface RoutesDeps {
   /** m-github-oauth：GitHub OAuth App 凭据（device flow 必需 client_id；client_secret 可选） */
   githubClientId?: string
   githubClientSecret?: string
-  /** m-backup-schedule：定时全量备份调度器（保存重排 reload / 立即执行 runOnce） */
-  backupScheduler: BackupScheduler
   /**
    * m-retention：快照保留策略提供者（GFS 分层；从 sync/backup-schedule.json 实时读取）。
    * 每次 prune 时调用 → 用户在 UI 改完无需重启即生效；读取失败回退缺省（见 FileSnapshotStore）。
@@ -907,24 +866,15 @@ async function sessionHealthKnownIds(host: HostContext): Promise<ReadonlySet<str
   return ids
 }
 
-/** Build the /api/dsh-config-manager route family. */
-function makeRoutes(deps: RoutesDeps): {
-  routes: WebRoute[]
-  scheduler: AutoSyncScheduler
-  makeSyncEngine: (cfg: SyncConfig, engineOpts?: { optInSections?: readonly SectionId[] }) => SyncEngine
-  profileRuntime: DshProfileRuntimeRegistry
-  /** agent 工具面（D3/D5/D6）：装配见 routes/model-tools-deps.ts，与路由同一批依赖来源。 */
-  agentToolDeps: ReturnType<typeof createAgentToolDeps>
-} {
-  const { host, adapters, exportsDir, tmpDir, snapshotsDir, runs, syncDir, syncRootDir, syncScope, marketDir, dataDir, credentials, githubClientId, githubClientSecret, backupScheduler, history } = deps
-  const syncV2LockScope = configureSyncV2QueueLocks(syncDir, host.mutationLock)
+/** Build the /api/dsh-sync-lite route family. */
+  function makeRoutes(deps: RoutesDeps): {
+    routes: WebRoute[]
+    makeSyncEngine: (cfg: SyncConfig, engineOpts?: { optInSections?: readonly SectionId[] }) => SyncEngine
+  } {
+    const { host, adapters, exportsDir, tmpDir, snapshotsDir, runs, syncDir, syncRootDir, syncScope, dataDir, credentials, githubClientId, githubClientSecret, history } = deps
   const roots = [exportsDir, tmpDir]
-  /**
-   * m-retention：快照保留策略提供者（缺省 = 从 sync/backup-schedule.json 实时读取）。
-   * 用户改完策略即时生效（每次 prune 都重读）；读取失败 → 缺省策略（引擎侧兜底）。
-   */
-  const retentionPolicyProvider = deps.retentionPolicy
-    ?? (async () => (await readBackupSchedule(syncRootDir)).retention ?? DEFAULT_RETENTION_POLICY)
+  // m-retention：快照保留策略提供者（fork：定时备份已移除，恒用缺省 GFS 策略）。
+  const retentionPolicyProvider = deps.retentionPolicy ?? (async () => DEFAULT_RETENTION_POLICY)
   /**
    * m-retention：GFS 分层选择器（sync 层实现）+ 旧路径快速路径绑定。
    * 为什么由宿主注入：架构边界禁止 core → sync 反向依赖；core 只声明 PruneSelector 契约。
@@ -968,20 +918,6 @@ function makeRoutes(deps: RoutesDeps): {
     }
   }
 
-  /**
-   * 从快照目录读取 entries 的 adapter id 集（用于 restore / snapshot-prune 历史 sections）。
-   * 读取失败 → 空数组（best-effort；sections 仅用于审计摘要，不影响功能）。
-   */
-  const snapshotEntrySections = async (snapshotDir: string): Promise<string[]> => {
-    try {
-      const raw = await fs.readFile(join(snapshotDir, 'snapshot.json'), 'utf8')
-      const parsed = JSON.parse(raw) as { entries?: Array<{ adapter?: string }> } | null
-      if (parsed === null || typeof parsed !== 'object' || !Array.isArray(parsed.entries)) return []
-      return Array.from(new Set(parsed.entries.map((e) => e.adapter).filter((s): s is string => typeof s === 'string' && s !== '')))
-    } catch {
-      return []
-    }
-  }
 
   /**
    * Phase 6：自动快照保留清理（snapshot-prune）迁移历史（best-effort）。
@@ -1088,40 +1024,6 @@ function makeRoutes(deps: RoutesDeps): {
     msg,
   })
 
-  /**
-   * m-profiles：档案管理器（DSH 自带 profile：$DSH_HOME/profiles/<name>）。
-   * currentProfile 惰性读取（config.profile / --profile / 缺省 web），列表里据此标注「当前运行」。
-   * 只做目录级读写（列表/详情/新建/重命名/物理删）；进程操作全在下面的启动器里。
-   */
-  const profiles = new DshProfileManager({
-    homeDir: host.homeDir,
-    currentProfile: () => host.profile ?? 'web',
-  })
-  /**
-   * m-profiles：**运行注册表**（心跳）—— 「这台机器上哪些 profile 正跑着」。
-   * 每个加载本插件的实例往 `<dataDir>/running/<profile>.json` 自报 pid/端口（**不含 token**），
-   * 20s 刷新、60s 判死。为什么必须有：只认启动方的台账时，手动 `dsh web` 起来的实例对插件不可见，
-   * 于是从 cmtest 里还能把 web 再启动一次（用户实测的同名多开）。
-   */
-  const profileRuntime = new DshProfileRuntimeRegistry({
-    dataDir,
-    name: host.profile ?? 'web',
-    port: deps.runtimePort ?? (() => null),
-    // 心跳写失败只记日志（issue #149）：running/*.json 是运行态，写不进去不该让整个 DSH 退出。
-    onWriteFailure: (error) => { host.log.warn(`profile 心跳写入失败（下次心跳重试）：${error instanceof Error ? error.message : String(error)}`) },
-  })
-  /**
-   * m-profiles：档案启动器（DSH 无「默认 profile」，切换只能靠另起实例）。
-   * launch / stop / listRunning 共用 `<dataDir>/launches.json`（**本插件启动的**实例台账）；
-   * 「能不能启动」还要过运行注册表的心跳（别处/手动启动的实例同样不许重复启动）。
-   */
-  const profileLauncher = new DshProfileLauncher({
-    homeDir: host.homeDir,
-    dataDir,
-    deps: { isProfileRunning: (name) => profileRuntime.listActive().some((r) => r.name === name) },
-  })
-  // 自报心跳（启动即有；apply() 在 webServer 就绪后会再报一次带上端口，并在 dispose 时撤回）。
-  profileRuntime.announce()
 
 
   /** Phase 2 跨进程锁 + Phase 3 SAFE MODE/journal + 运行中心登记门（已有专用 run 的入口传 `tracked:false`）。 */
@@ -1136,7 +1038,7 @@ function makeRoutes(deps: RoutesDeps): {
           opts?.tracked === false ? undefined : runs,
           host.mutationLock,
           { op, isBlocked: () => host.safeModeIsBlocked?.() ?? false },
-          async (lockCtx) => await bindSyncV2LockContext(syncV2LockScope, lockCtx, async () => {
+          async (lockCtx) => await (async () => {
             if (host.phase3Recovery !== undefined && (opts?.journaled ?? true) && lockCtx !== null) {
               await host.phase3Recovery.runJournaled({
                 operationType: op,
@@ -1254,7 +1156,6 @@ function makeRoutes(deps: RoutesDeps): {
    * 同步引擎与「工作副本自检/重建」（issue #79）必须指向同一个目录，否则用户重建了 A 而同步在跑 B。
    */
   const gitWorkDir = join(syncDir, 'work')
-  const v2GitWorkDir = join(syncDir, 'v2', 'work')
   const getGitToken = async (): Promise<string> => (await credentials.resolve(credentialRef(syncScope.tokenRef)))?.value ?? ''
   const makeGitTransport = (repoUrl: string, subdir?: string): GitTransport => new GitTransport({
     repoUrl,
@@ -1262,9 +1163,6 @@ function makeRoutes(deps: RoutesDeps): {
     workDir: gitWorkDir,
     credentials: { getToken: getGitToken },
     msg,
-  })
-  const makeV2GitWorkDir = (repoUrl: string, subdir?: string, branch?: string): V2GitWorkDir => new V2GitWorkDir({
-    repoUrl, ...(subdir === undefined ? {} : { subdir }), ...(branch === undefined ? {} : { branch }), workDir: v2GitWorkDir, credentials: { getToken: getGitToken }, msg,
   })
 
   const makeSyncEngine = (cfg: SyncConfig, engineOpts: { optInSections?: readonly SectionId[] } = {}): SyncEngine => {
@@ -1349,120 +1247,8 @@ function makeRoutes(deps: RoutesDeps): {
   /** 一键同步差异确认会话存储（进程内存；/sync/sync 预览 → /sync/apply-items 逐项执行解耦） */
   const syncSessions = new SyncSessionStore()
 
-  const v2PluginPolicy = makeHostPluginPolicy({ syncDir, selection: (ch) => selectionCache[ch], selfPluginName: PLUGIN_NPM_PACKAGE })
-  // B-12(b)：真实固定 pin 远端提交树证据源（读逻辑明文对象并求 ContentHash；通道/凭据缺失时不伪造能力）。
-  const v2RemoteCommitTree = createHostPinnedRemoteCommitTreeSource({ syncDir, credentials, gitWorkdir: join(syncDir, 'v2', 'work') })
-  const syncV2Run = createSyncV2RunHost({
-    syncDir, adapters, host, credentials, gitWorkdir: join(syncDir, 'v2', 'work'),
-    scope: makeScanScope({ syncDir, syncRootDir, selection: (ch) => selectionCache[ch] }),
-    pluginPolicy: v2PluginPolicy,
-    lockScope: syncV2LockScope,
-    onProgress: (event) => {
-      updateCurrentOperation(runs, { section: event.sectionId, item: event.done, itemTotal: event.total, detail: event.line ?? event.sectionId })
-      if (event.line !== undefined) appendCurrentOperationLog(runs, event.line)
-    },
-  })
-  /** 自动同步后台调度器（非 Gist 通道默认走 Sync v2，Gist 保留 v1 兜底） */
-  const scheduler = new AutoSyncScheduler({
-    syncDir,
-    host,
-    makeSyncEngine: (cfg: SyncConfig) => makeSyncEngine(cfg, { optInSections: selectionOptInSections(channelOf(cfg), true) }),
-    runV2Round: makeHostV2AutosyncRunner({ syncDir, runHost: syncV2Run.autoRoundHost, selectedSections: (ch) => (selectionCache[ch] === undefined ? undefined : effectiveSections(selectionCache[ch])) }),
-    probeRemoteChange: createHostRemoteChangeProbe({
-      syncDir,
-      credentials,
-      gitWorkdir: join(syncDir, 'v2', 'work'),
-      selectedSections: (ch) => (selectionCache[ch] === undefined ? undefined : effectiveSections(selectionCache[ch])),
-    }),
-    msg,
-    runs,
-    mutationLock: host.mutationLock,
-    isBlocked: () => host.safeModeIsBlocked?.() ?? false,
-    phase3Recovery: host.phase3Recovery,
-    // 真·自动同步：本地配置文件监听（realtime 通道）以 $DSH_HOME 为基准；
-    // 监听清单由 sync/watch-scope.ts 静态派生，已排除 sessions/ 与调度器自写文件（避免自激）。
-    homeDir: host.homeDir,
-    ...(host.osHomeDir === undefined ? {} : { osHomeDir: host.osHomeDir }),
-    ...(host.profile === undefined ? {} : { profile: host.profile }),
-    // Phase 6：autosync 既写 sync-history.json（既有语义），也写统一迁移历史（COMPLETE 不变量）。
-    appendHistoryFn: async (entry) => {
-      await appendAutosyncEntry(syncDir, entry).catch(() => undefined)
-      // 空检查轮（每 60s 一次的远端探测，什么都没传）不进统一历史；payload 组装与判据见 core。
-      const input = autosyncUnifiedHistoryInput(entry, engineMsg)
-      if (input === null) return
-      await history.append({ kind: 'autosync', ...input }).catch(() => undefined)
-    },
-  })
   // P1-B：调度器不再在 makeRoutes 内同步 start —— 由 apply() 在「启动 recovery 分类完成后、仅 NORMAL」时启动。
 
-  // ------------------------------------------------ market 辅助（m-market）
-  // 目录：<marketDir>/cache/<url-hash>/（index/条目缓存）
-  //       + <marketDir>/work/<url-hash>/（git 只读工作副本，--depth 1）。无任何凭据。
-  // 布局与暂存 GC 的下沉实现见 core/host-schedulers/market-cache.ts（可单测）。
-  const marketCache = createMarketCacheLayout(marketDir)
-  const marketCacheIndex = marketCache.cacheIndex
-  const marketCacheItemDir = marketCache.itemDir
-  const marketWorkDir = marketCache.workDir
-
-  /**
-   * 进程生命周期标记：本次 dsh 启动后市场是否已成功刷新过一次（内存态，dsh 重启后自动归零）。
-   * 供「首次打开市场页自动更新一次市场」：MarketPanel 挂载时读 status 返回的
-   * bootAutoRefreshed 判断是否要自动拉取；refresh（含手动「拉取最新」）成功后置位。
-   */
-  let marketBootAutoRefreshed = false
-
-  /** 请求级装配只读 GitMarketReader（公开市场无凭据；url = BUILTIN_MARKET_URL，已由 validateRepoUrl 拒绝 userinfo）。 */
-  const makeMarketReader = (): GitMarketReader => new GitMarketReader({ msg, timeoutMs: 60_000 })
-
-  /**
-   * 市场条目来源仓库 star 缓存（docs/archive/2026-08-21-market-star-filter-sort-design.md §3.1.3）。
-   * - **匿名查询**（getRepoStarsPublic，不注入 token）——守住「市场端点零凭据」安全不变式；
-   * - 按仓库 URL 去重 + 1 小时 TTL + 失败降级（单仓失败显示「—」，不影响整体浏览）；
-   * - tokenProvider 给空函数（requestPublic 不调用它，仅满足构造签名）。
-   */
-  const marketStarCache = new StarCache({
-    query: async (url: string): Promise<number | null> => {
-      const ref = parseGitHubRepoUrl(url)
-      if (ref === null) return null // 非 github.com 仓库 → 无 star 数据（显示「—」）
-      return new GitHubAuthRest({ tokenProvider: async () => '' }).getRepoStarsPublic(ref.owner, ref.repo)
-    },
-  })
-
-  /** 读缓存的 index.json（结构校验通过才返回，否则 null）。 */
-  async function readCachedIndexObj(url: string): Promise<MarketIndex | null> {
-    const raw = await readMarketCacheIndexText(marketCache, url)
-    if (raw === null) return null
-    const res = parseMarketIndex(raw)
-    return res.ok ? res.index : null
-  }
-
-  /** 由配置条目构建市场摘要（name/itemCount/lastFetchedAt 来自缓存 index，可空）。 */
-  async function buildMarketSummary(e: { url: string; addedAt: string }): Promise<MarketSummary> {
-    const s: MarketSummary = { url: e.url, addedAt: e.addedAt }
-    const idx = await readCachedIndexObj(e.url)
-    if (idx) {
-      if (idx.name) s.name = idx.name
-      s.itemCount = idx.items.length
-      try {
-        const st = await fs.stat(marketCacheIndex(e.url))
-        s.lastFetchedAt = st.mtime.toISOString()
-      } catch { /* 无缓存/读取失败 → 省略 lastFetchedAt */ }
-    }
-    return s
-  }
-
-  /** 条目是否已有完整缓存（manifest + config.zip）。 */
-  const itemCached = (url: string, itemId: string): Promise<boolean> => marketItemCached(marketCache, url, itemId)
-
-  /** 写条目缓存（manifest + config.zip）供离线重复查看。内容始终视为不可信。 */
-  const writeItemCache = (url: string, itemId: string, manifestRaw: string, zipBytes: Uint8Array): Promise<void> =>
-    writeMarketItemCache(marketCache, url, itemId, manifestRaw, zipBytes)
-
-  /**
-   * 清理滞留在 tmpDir 的过期市场暂存 zip（market-*.zip / publish-*.zip）。
-   * market/download 每次暂存新 zip 前调用（懒 GC）；保留期与尽力而为语义见 market-cache.ts。
-   */
-  const pruneStagedMarketZips = async (): Promise<void> => { await pruneMarketStagedZips(tmpDir) }
 
   // -------------------------------------------------- me 装配（m-my-configs）
   // 「一键上传 / 我的配置」：GitHub REST 客户端 + 上传编排。
@@ -1474,206 +1260,68 @@ function makeRoutes(deps: RoutesDeps): {
     return resolved?.value ?? ''
   }
   const meGitHubRest = new GitHubAuthRest({ tokenProvider: meTokenProvider })
-  const meService = new MyRepoService({
-    prepare: prepareMarketItem,
-    rest: meGitHubRest,
-    gitWriter: createGitFileWriter({ credentials: { getToken: meTokenProvider } }),
-    tokenProvider: meTokenProvider,
-    now: () => new Date(),
-  })
 
-  // ============================================================ Phase 5 recovery orchestration
-  // Recovery 路由**禁用 withMutationGate**（避免 double-journal：recovery 复用被恢复 operation 的
-  // 现有 journal，不新建）。mutation 路由只经 withMutationLock（Phase 2 GLOBAL 锁）+ loopback fence，
-  // **不传 isBlocked**（recovery 是解决 SAFE MODE 的机制，若被 SAFE MODE 阻断会死锁）。
-  // 只读路由（status/preview）不持锁。权威 snapshotId 只来自 j.snapshotId（不接受请求体覆盖）。
-  // 编排逻辑在 src/core/recovery-orchestrator.ts（可测纯编排层）。
-  const recoveryOrchestrator = createRecoveryOrchestrator({
-    store: host.phase3Recovery?.store ?? new JournalStore({ transactionsDir: join(dataDir, 'transactions') }),
-    runs,
-    snapshotsDir,
-    host,
-    msg,
-    snapshotExists: async (snapshotId, binding) => {
-      if (host.phase3Recovery === undefined) return false
-      return host.phase3Recovery.recoveryHooks.snapshotExists(snapshotId, binding)
-    },
-    // 动态 getter：环境指纹在 fire-and-forget 启动分类块（initFingerprint）完成后才就绪，
-    // 创建期捕获会拿到 'unknown' 初值 → 后续 recovery API 误判 WRONG_ENVIRONMENT。
-    // 改动态读取保证 API 调用时取到真实指纹（recovery-orchestrator 已改为 getter 语义）。
-    getEnvironmentFingerprint: () => host.phase3Recovery?.recoveryEnvFingerprint ?? 'unknown',
-    // 清除 SAFE MODE：同时重置内存标志（isBlocked 读它）与 durable 标记。
-    // 仅当无其他未解决 incident 时由编排器调用（§5.3 / §10.2；判据为单一实现 resolveSafeMode）。
-    clearSafeMode: async () => {
-      if (host.phase3Recovery !== undefined) await host.phase3Recovery.clearSafeMode()
-    },
-    // issue #56：SAFE MODE 阻断态的**动态**探测。必须动态读（不能创建期捕获）：durable 标记由
-    // 启动分类阶段落盘，且运行期 mutation gate 用的就是 phase3Recovery.safeModeActive 这个内存标志，
-    // 两侧同源才能保证「界面说保护开着 ⟺ 写操作真的被 423 挡着」。
-    safeModeBlocked: () => host.phase3Recovery?.safeModeActive === true,
-    // issue #31：环境锁只读探测 + 显式回收，供「事故恢复」面板显示/处理**残留锁**。
-    // 残留锁不是 journal（journalId 恒 null、transactions/active 为空），旧面板因此恒空。
-    inspectLockState: async () => {
-      const port = host.mutationLock as EnvironmentLockManager | undefined
-      if (port === undefined) return { state: 'FREE' }
-      const insp = await port.inspectLockState()
-      // ownerInstanceId 只给编排器做 journal↔锁归属匹配（判定「正在跑」vs「残留事故」），
-      // 不进任何 HTTP 响应体（编排器只消费不回传）。
-      return {
-        state: insp.state,
-        ...(insp.detail !== undefined ? { detail: insp.detail } : {}),
-        ...(insp.ownerInstanceId !== undefined ? { ownerInstanceId: insp.ownerInstanceId } : {}),
-      }
-    },
-    recoverStaleLock: async () => {
-      const port = host.mutationLock as EnvironmentLockManager | undefined
-      // 无锁端口（测试/未接线）→ 无可回收对象，诚实拒绝而非谎称成功
-      if (port === undefined) return { ok: false, removed: false, state: 'FREE', detail: 'no lock port configured' }
-      return port.recoverStaleLock()
-    },
-  })
-  /** 构造 recovery 执行器（restore / rollback），供 execute/retry 注入（runId 用于进度埋点）。 */
-  const makeRecoveryExecutors = (runId: string): RecoveryExecutorFns => ({
-    performRestore: async (snapshotId) => {
-      const dir = join(snapshotsDir, snapshotId)
-      const restoreOpts = {
-        snapshotDir: dir, homeDir: host.homeDir, profile: host.profile, settingsPath: undefined, msg,
-        snapshotsRoot: snapshotsDir, environmentFingerprint: host.phase3Recovery?.recoveryEnvFingerprint ?? 'unknown', requireOperationBound: true,
-        // F-4：本机**权威**版本（拉起本宿主的运行时 = profileContext.installAnchor 解析出的 dshVersion）——
-        // 与快照记录的来源版本不同时产出一条可见告警动作（不阻断恢复）。
-        currentDshVersion: host.dshVersion,
-      }
-      const plan = await planRestore(restoreOpts)
-      const report = await executeRestorePlan(plan, makeRestoreExecutor(dir, host, host.profile), (info) => {
-        runs.update(runId, { section: 'recovery', item: info.index, itemTotal: info.total, detail: info.detail })
-      })
-      return { full: report.failed.length === 0, failed: report.failed.map((f) => f.item) }
-    },
-    performRollback: async (snapshotId) => {
-      const store = new FileSnapshotStore({ dir: snapshotsDir })
-      const snap = await store.load(snapshotId)
-      const report = await performRollback({ ctx: host, snapshot: snap, store, adapters })
-      return { full: report.full, failed: report.failed.map((f) => f.item) }
-    },
-  })
 
   /**
    * 路由组的显式依赖（W1）：src/routes/** 只从这里取依赖，不再靠闭包捕获。
    * 类型由本构造推断（RouteEnvInferred）→ 组文件与构造点共用一份真值。
    */
   function makeRouteEnv() {
-    const localObjectIndex = makeLocalObjectIndex({ host, adapters })
     return {
       adapters,
-      backupScheduler,
-      buildMarketSummary,
+      bootSafetyAudit,
+      cancelDecisionTimeoutMs: CANCEL_DECISION_TIMEOUT_MS,
       credentials,
-      dataDir,
-      exportsDir,
       githubAuth,
       githubClientId,
       githubClientSecret,
       githubFlows,
       history,
       host,
-      itemCached,
       knownSyncSectionIds,
       makeImporter,
-      makeMarketReader,
-      makeRecoveryExecutors,
       makeSyncEngine,
-      marketBootAutoRefreshed: { value: marketBootAutoRefreshed },
-      marketCacheIndex,
-      marketDir,
-      marketCacheItemDir,
-      marketStarCache,
-      marketWorkDir,
       meGitHubRest,
-      meService,
       meTokenProvider,
       msg,
       prepareSync,
-      // 插件自身版本与「Star 引导」仓库地址：prefs 路由原先反向 import 组合根取这两个常量
-      // （P4：组文件不得 import ../index.ts），改由 env 注入。
       pluginVersion: PLUGIN_VERSION,
-      profileLauncher,
-      profileRuntime,
-      profiles,
-      // F-2：官方 session.export 通道只需要「宿主自己能不能发一次本机请求」与「web 端口」。
-      // 后者在 apply() 里 webServer 就绪时才赋值，而本构造发生在它之前 —— 因此这里不能直接
-      // 抓 host.webPort 的值（那一刻恒 undefined）。改成读一个**活盒子**：apply() 往盒子里写，
-      // 路由表在请求期从同一个盒子取值（见 apply() 的 webServer 就绪段）。
-      get sessionExportFetch() { return host.fetch },
-      get sessionExportPort(): number | undefined { return host.webPort },
-      // T4：会话体检（只读）。宿主侧注入「本机会话库扫描」的依赖来源 —— 路由不许自己读盘。
-      sessionHealth: {
-        // profileDir/dataDir 不在本作用域（apply() 的局部量），体检只认 homeDir 与两个事实来源
-        homeDir: host.homeDir,
-        targetFormatVersion: () => host.sessionFormatVersion,
-        workspaceKeys: async () => await sessionHealthWorkspaceKeys(host),
-        knownSessionIds: async () => await sessionHealthKnownIds(host),
-        // T4+：体检行要显示**对话标题**（此前只有 `session-<uuid>` 目录名，认不出哪条是自己的对话）。
-        // 标题住在 DSH 自己的会话缓存里，读取口径与导出选择器**同一份实现**（core/session-meta.ts：
-        // 只读、mtime 失效缓存、读不到退化成空索引）。这里只把索引交给路由 —— 路由不自己读盘。
-        // ids = 本次要展示的会话（单元 id / 目录名都行）：只给这些补标题，逐会话投影文件按需读（不再只吃聚合缓存）
-        sessionMeta: async (ids: readonly string[]) => await readSessionMetaWithTitles(host, ids),
-      },
-      pruneStagedMarketZips,
-      readCachedIndexObj,
-      recoveryOrchestrator,
       resolveSyncPassword,
-      bootSafetyAudit,
-      cancelDecisionTimeoutMs: CANCEL_DECISION_TIMEOUT_MS,
       roots,
       runAbortControllers,
       runCancels,
       runs,
-      scheduler,
       selectionCache,
       selectionOptInSections,
       selectionView,
       selectionViewByChannel,
-      snapshotEntrySections,
-      snapshotsDir,
-      starPromptRepoUrl: STAR_PROMPT_REPO_URL,
       syncCredentialsByChannelView,
       syncDir,
+      syncPasswordConfigured,
       syncRootDir,
       syncScope,
-      syncV2Engine: makeSyncV2Engine(syncDir, { credentials, lockScope: syncV2LockScope, localObjectIndex, remoteCommitTree: v2RemoteCommitTree, scanLocal: makeSectionScanLocal({ adapters, host, scope: makeScanScope({ syncDir, syncRootDir, selection: (ch) => selectionCache[ch] }) }), ...makeHostRestoreVersion({ fs: host.fs, homeDir: host.homeDir, profile: host.profile ?? 'web', syncDir, adapters, host, credentials, gitWorkdir: join(syncDir, 'v2', 'work'), localObjectIndex, remoteCommitTree: v2RemoteCommitTree, lockScope: syncV2LockScope }) }),
-      syncV2Run,
-      // issue #79 / Sync v2 Phase 4：工作副本自检与显式重建默认面向 `<syncDir>/v2/work`（消除 v1 `work` 锁占用）。
+      syncSectionCatalog,
+      syncSessions,
       syncWorkDir: {
         inspect: async (repoUrl: string, opts: { detail?: boolean; subdir?: string } = {}): Promise<{ facts: GitWorkDirFacts } | { error: string }> => {
           try {
-            return { facts: await makeV2GitWorkDir(repoUrl, opts.subdir, (await readFullSyncConfig(syncDir).catch(() => null))?.git?.branch).inspectWorkDir({ detail: opts.detail !== false }) }
+            return { facts: await makeGitTransport(repoUrl, opts.subdir).inspectWorkDir({ detail: opts.detail !== false }) }
           } catch (err) {
             return { error: err instanceof Error ? err.message : String(err) }
           }
         },
-        rebuild: (repoUrl: string, mode: 'relink' | 'adopt' | 'reclone', subdir?: string): Promise<GitWorkDirFacts> => readFullSyncConfig(syncDir).catch(() => null).then((full) => rebuildWorkdirChecked(makeV2GitWorkDir(repoUrl, subdir, full?.git?.branch), mode, msg)),
+        rebuild: (repoUrl: string, mode: 'relink' | 'adopt' | 'reclone', subdir?: string): Promise<GitWorkDirFacts> => rebuildWorkdirChecked(makeGitTransport(repoUrl, subdir), mode, msg),
       },
-      syncPasswordConfigured,
-      syncSectionCatalog,
-      // 关于页「立即更新」：用户显式点击后的写动作（官方 dsh plugin 通道，钉住精确版本）。
-      // 为什么经 env 注入而不是路由里直接 spawn：路由不持 profileDir/profile，也不该自己起
-      // 子进程（与 sessionHealth 同一条纪律：宿主注入依赖来源）。
-      selfUpdate: async (targetVersion: string): Promise<SelfUpdateOutcome> => {
-        const installedSpec = readProfileManifest(host.profileDir)?.dependencies?.[PLUGIN_NPM_PACKAGE]
-        const plan = planSelfUpdate({
-          current: PLUGIN_VERSION,
-          target: targetVersion,
-          profile: host.profile,
-          installedSpec,
-        })
-        if (!plan.ok) return plan
-        return await runSelfUpdate(plan, { runner: runDshPlugin, profileDir: host.profileDir, profile: host.profile })
+      sessionHealth: {
+        homeDir: host.homeDir,
+        targetFormatVersion: () => host.sessionFormatVersion,
+        workspaceKeys: async () => await sessionHealthWorkspaceKeys(host),
+        knownSessionIds: async () => await sessionHealthKnownIds(host),
+        sessionMeta: async (ids: readonly string[]) => await readSessionMetaWithTitles(host, ids),
       },
-      syncSessions,
       tmpDir,
       tryAppendHistory,
       withMutationGate,
-      writeItemCache,
     }
   }
 
@@ -2109,15 +1757,7 @@ function makeRoutes(deps: RoutesDeps): {
   ]
   return {
     routes: routesList,
-    scheduler,
     makeSyncEngine,
-    profileRuntime: routeEnv.profileRuntime,
-    agentToolDeps: createAgentToolDeps({
-      host, adapters, exportsDir, snapshotsDir, syncDir, makeSyncEngine,
-      resolveSyncPassword, syncPasswordRef, selectionOptInSections, makeImporter, roots, runs,
-      ...(deps.scanner === undefined ? {} : { scanner: deps.scanner }),
-      exporterVersion: PLUGIN_VERSION,
-    }),
   }
 }
 
@@ -2125,7 +1765,7 @@ function makeRoutes(deps: RoutesDeps): {
 
 /**
  * Mount the config-manager engine: host context, adapters, and the
- * /api/dsh-config-manager routes (when a webServer is present).
+ * /api/dsh-sync-lite routes (when a webServer is present).
  * @param ctx - host plugin context carrying settings/credentials/webServer.
  * @param config - resolved plugin config.
  */
@@ -2135,7 +1775,7 @@ export function apply(ctx: Context, config?: Config): void {
   const homeDir = resolveDshHome()
   const dataDir = config?.dataDir !== undefined && config.dataDir !== ''
     ? resolve(config.dataDir)
-    : dshHomePath('dsh-config-manager')
+    : dshHomePath('dsh-sync-lite')
   const exportsDir = join(dataDir, 'exports')
   const tmpDir = join(dataDir, 'tmp')
   const snapshotsDir = join(dataDir, 'snapshots')
@@ -2230,12 +1870,7 @@ export function apply(ctx: Context, config?: Config): void {
   if (phase3Recovery.safeModeActive) {
     host.log.warn('Phase 3 SAFE MODE 激活：存在未恢复的 transaction，destructive 操作被阻断（如需恢复请先显式处理）')
   }
-  // P1-B：启动 recovery 分类 barrier。调度器（AutoSync/Backup）只在分类完成且 state=NORMAL 时启动。
-  // 启停 / 退出兜底释放锁 / 实例心跳的装配下沉到 core/host-schedulers/lifecycle-hooks.ts：
-  // 这里只把分类结论投给它，arm 与 classify 谁先到都收敛到同一结果。
-  // fail-closed：分类抛错 → 结论 BLOCKED（终态）→ 调度器不启动。
-  const lifecycleRef: { current: HostLifecycle | null } = { current: null }
-  const startupVerdictRef: { value: StartupVerdict | null } = { value: null }
+  // P1-B：启动 recovery 分类 barrier（fail-closed：分类抛错 → SAFE MODE 置起）。
   // issue #162：启动分类的等待上限（环境变量可覆盖）。分类挂住时超时按 fail-closed 处理
   // （调度器不启动、SAFE MODE 按既有语义），但 ok 的翻转与分类结论解耦：host 活着 ≠ 环境干净。
   void (async () => {
@@ -2273,12 +1908,9 @@ export function apply(ctx: Context, config?: Config): void {
         await phase3Recovery.clearSafeMode().catch(() => undefined)
         host.log.info('Phase 3 启动分类 NORMAL：上一轮遗留的 SAFE MODE 标记已复位（无未决事务、无活锁者）')
       }
-      const verdict: StartupVerdict = state.kind === 'NORMAL' ? 'NORMAL' : 'BLOCKED'
-      startupVerdictRef.value = verdict
       if (state.kind === 'RECOVERY_REQUIRED' || state.kind === 'NEEDS_ATTENTION') {
         host.log.warn(`Phase 3 ${state.kind}：上次 destructive operation 崩溃残留，需显式恢复；destructive 调度器未启动（read-only host 存活）`)
       }
-      lifecycleRef.current?.onStartupClassified(verdict)
       // Phase 1 P0-5：启动分类已得出结论 → 本次启动判定为成功（推进 lastGoodAt）。
       await bootState.markOk()
       bootState.settle()
@@ -2288,7 +1920,6 @@ export function apply(ctx: Context, config?: Config): void {
       // （isBlocked 谓词立即生效）+ 写 durable 标记（下次启动不判 NORMAL），与 phase3-host.ts
       // runJournaled 异常分支的姿态一致。清理通道仍是用户显式 recovery（clearSafeMode）。
       // 分类抛错时保留 null：接线期若仍无结论，lifecycle 不会启动调度器（fail-closed 的第一道）。
-      startupVerdictRef.value = FAIL_CLOSED_STARTUP.startSchedulers ? 'NORMAL' : 'BLOCKED'
       if (FAIL_CLOSED_STARTUP.safeModeRequired) {
         phase3Recovery.safeModeActive = true
         await phase3Recovery.store.writeSafeMode(true).catch(() => undefined)
@@ -2309,24 +1940,6 @@ export function apply(ctx: Context, config?: Config): void {
     // 或将来新增分支忘写）；ok 与 fail-closed 解耦 —— 环境不干净 ≠ 本进程没活下来。
     .catch((error: unknown) => { try { host.log.warn('Phase 3 启动分类收尾异常（fail-closed 结论已尽力落地）', { error: error instanceof Error ? error.message : String(error) }) } catch { /* 日志通道也失败时保持静默 */ } })
     .finally(() => { bootState.settle(); void bootState.markOk().catch(() => undefined) })
-  // 缓存自动清理：启动即清一次 + 每 24h 定时清一次（调度语义见 core/host-schedulers/cache-cleanup.ts）。
-  // 只清「可重建/一次性」缓存与临时文件（tmp 暂存、exports 导出副本、market cache/work），
-  // 保留期内的文件不删（供刷新恢复导入/下载等窗口继续消费）；snapshots 与 sync 属用户数据/安全网不动。
-  const cacheCleanup = createCacheCleanupScheduler({
-    cleanup: () => cleanupCaches({
-      tmpDir,
-      exportsDir,
-      // 定时备份产物（dsh-config-auto-*）豁免按天回收：保留策略归 BackupScheduler
-      // （保留最近 N 个），避免 7 天回收与「保留 10 个」相互截断。
-      exportsExemptPrefix: AUTO_BACKUP_PREFIX,
-      marketCacheRoot: join(marketDir, 'cache'),
-      marketWorkRoot: join(marketDir, 'work'),
-    }),
-    intervalMs: CACHE_CLEANUP_INTERVAL_MS,
-    log: host.log,
-  })
-  cacheCleanup.start()
-  ctx.effect(() => () => cacheCleanup.dispose(), 'config-manager: cache cleanup scheduler')
   // 自定义 dataDir 位于 ~/.dsh 之外时 Host fs 门面无法覆盖（confined to home root），
   // 不挂 self 分区并告警（其余分区不受影响）。
   const selfRel = relative(homeDir, dataDir)
@@ -2353,55 +1966,17 @@ export function apply(ctx: Context, config?: Config): void {
 
   host.log.info('config-manager 已挂载', {
     homeDir,
-    dataDir,
     dshVersion: host.dshVersion,
     adapters: adapters.map((a) => a.id),
   })
 
-  // 定时全量备份调度器（P0-3）：宿主后台按固定间隔导出全量备份 ZIP（恒不含 secret、
-  // 不加密——加密密码仅内存且不能持久化，与自动同步同语义）。配置存
-  // sync/backup-schedule.json（随 self 分区备份迁移）；enabled 缺省 false。
-  // 路由（PUT /backup-schedule 保存重排 / POST run 立即执行）经 RoutesDeps 注入；
-  // 随插件生命周期停止（见下方 effect），避免旧调度器残留导致重复备份。
-  // P2-A（Phase 8）：run 注册表单实例 —— 定时备份调度器与路由层共享同一实例
-  // （/progress 与 /runs 的单一事实源；backup-schedule 与 import/restore 等 run 同库登记）。
-  // 注意：跨 kind 的真实互斥由 GLOBAL mutation lock 保证（backup-schedule 与 destructive
-  // 路由共用 host.mutationLock），共享注册表是 hygiene，不替代 Lock（见 Phase 2 Handoff）。
-  // M1（G-09 接线）：secret 扫描器**单一实例**来源 —— 三条全量导出路径必须共用同一个实例，
-  // 否则扫描档位漂移：HTTP 导出路由（makeRoutes）、Agent 模型工具 config_backup
-  // （registerModelTools）、定时自动备份（BackupScheduler）。三处都在下方同步构造，故此声明
-  // 必须早于三者（对象字面量中的 scanner 是即时求值，声明放在后面会 TDZ ReferenceError）。
   const secretScanner = createConfiguredSecretScanner(config?.personalPatterns)
   const runs = new RunRegistry({ msg: host.msg })
-  const backupScheduler = new BackupScheduler({
-    // 定时备份配置是全机一份（不是某个档案的同步态）：喂全机根，不喂档案作用域
-    syncDir: syncRootDir,
-    exportsDir,
-    host,
-    adapters,
-    runs,
-    msg: host.msg,
-    exporterVersion: PLUGIN_VERSION,
-    // M1（G-09 接线）：与 HTTP 导出路由 / config_backup 同一 scanner 实例 —— 定时备份是
-    // 无人值守路径，文件类分区的凭据告警与 redactedHits 统计必须与手动导出完全一致
-    // （缺省不传 = Exporter 落回无 scanText 的 defaultSecretScanner，文件类分区静默不扫描）。
-    scanner: secretScanner,
-    mutationLock: host.mutationLock,
-    isBlocked: () => host.safeModeIsBlocked?.() ?? false,
-    phase3Recovery: host.phase3Recovery,
-    // Phase 6：定时备份迁移历史（best-effort；COMPLETE 不变量）。
-    appendHistoryFn: async (entry) => { await historyStore.append(entry) },
-  })
   // Phase 6：迁移历史引擎（统一审计史；per-file append-only 存储于 <dataDir>/migration-history）
   const historyStore = new MigrationStore({ dir: historyDir })
   // 本实例的 web 端口在 webServer 就绪前未知（心跳先报 null，就绪后再报一次）。
   const webPort: { value: number | null } = { value: null }
-  const {
-    routes,
-    scheduler,
-    profileRuntime,
-    agentToolDeps,
-  } = makeRoutes({
+  const { routes } = makeRoutes({
     host,
     adapters,
     exportsDir,
@@ -2410,12 +1985,9 @@ export function apply(ctx: Context, config?: Config): void {
     runs,
     syncDir,
     syncRootDir,
+    dataDir,
     // RoutesEnv.syncScope 的类型是 SyncScope；附加的 `profileSource` 供 status 透出来源。
     syncScope,
-    marketDir,
-    dataDir,
-    runtimePort: () => webPort.value,
-    retentionPolicy: async () => (await readBackupSchedule(syncRootDir)).retention ?? DEFAULT_RETENTION_POLICY,
     // F2：部署者 personalPatterns → 强化 secret 扫描器（未配置 = 默认行为）。
     // 该扫描器实现了 scanText 与 redactText（文件类分区先脱敏再入包，#164；
     // 命中但无法安全改写的文本整文件排除）——
@@ -2425,27 +1997,8 @@ export function apply(ctx: Context, config?: Config): void {
     credentials: ctx.credentials,
     githubClientId: config?.githubClientId ?? DEFAULT_GITHUB_CLIENT_ID,
     githubClientSecret: config?.githubClientSecret,
-    backupScheduler,
     history: historyStore,
   })
-  // 模型工具（P0-1）：与 HTTP 路由同一批依赖（装配见 routes/model-tools-deps.ts）；
-  // 不依赖 webServer，tools 服务未组合时内部守卫跳过。
-  registerModelTools(ctx, agentToolDeps)
-  // P1-B：backupScheduler 与 autosync scheduler 都不在构造期启动 —— 由启动分类结论驱动（仅 NORMAL）。
-  // 启停顺序、卸载清理、退出兜底释放环境锁、实例心跳统一在 lifecycle-hooks 里装配（可单测）。
-  const lifecycle = createHostLifecycle({
-    scheduler,
-    backupScheduler,
-    releaseLockOnExit: createExitLockReleaser(envLockManager),
-    profileRuntime,
-    effect: (label, setup) => { ctx.effect(setup, label) },
-  })
-  lifecycle.mount()
-  lifecycleRef.current = lifecycle
-  lifecycle.arm()
-  // 分类结论若已先到（异步 barrier 抢在接线前跑完），补投一次；重复投递无副作用。
-  const pendingVerdict = startupVerdictRef.value
-  if (pendingVerdict !== null) lifecycle.onStartupClassified(pendingVerdict)
   // ------------------------------------------- S1：回合自动留点（宿主真接线）
   //
   // 订阅 `session/event`（@deepseek-ai/dsh-session 的 post-commit fire-and-forget feed）。
@@ -2629,9 +2182,20 @@ export function apply(ctx: Context, config?: Config): void {
           // ①b 与 HTTP 路径**同一道**「运行中对话」门：命令由会话循环派发、日志刚被 append，
           //     `session.active` 通常为真；缺这道门就会出现「HTTP 会 409 拒绝的『运行中改工作区』
           //     被命令入口放行」—— 写回的文件随即被运行中的步骤覆盖（撕裂态）。
-          if (preview.session.active === true && sessionActiveGateApplies(preview, true, host.safeModeIsBlocked?.() ?? false)) {
-            return sessionActiveDenied(id, preview)
-          }
+      if (preview.session.active === true) {
+        return {
+          ok: false,
+          outcome: 'denied',
+          code: 'session-active',
+          id,
+          detail: 'conversation is running: wait for the current turn to finish, or rewind session only',
+          segments: [],
+          skippedSegments: [],
+          storage: preview.storage,
+          guidance: [],
+          warnings: [],
+        } satisfies RollbackRewindResult
+      }
           // ② 真执行：userConfirmed **恒 true** —— 用户敲下 /rollback <id> 就是那次确认
           //    （命令入口没有第二个确认按钮；其余门全量生效）。
           return await rollbackEngine.rewind({ id, userConfirmed: true, removeCreated: true })
@@ -2652,12 +2216,12 @@ export function apply(ctx: Context, config?: Config): void {
   }
   const webServer = readService<WebServer>(ctx, 'webServer')
   if (webServer === undefined) {
-    host.log.warn('webServer 服务不可用：跳过 /api/dsh-config-manager 路由注册（引擎能力仍可用）')
+    host.log.warn('webServer 服务不可用：跳过 /api/dsh-sync-lite 路由注册（引擎能力仍可用）')
     return
   }
   // 端口就绪 → 重新自报一次心跳（其它实例的「运行中」徽章与端口信息靠它；token 永不落盘）。
   // 0.3 起 WebServer.port 在 listen 前是 undefined：端口赋值与重报等 appReady，路由与信任立即装配。
-  installWebPortWhenReady({ webServer, webPort, host, ctx, onReady: () => profileRuntime.announce(), log: host.log })
+  installWebPortWhenReady({ webServer, webPort, host, ctx, onReady: () => { /* fork：profile 运行注册表已移除 */ }, log: host.log })
   installHostRequestTrust(ctx, host.log)
   ctx.effect(() => {
     const disposers = registerRoutes(webServer, routes)

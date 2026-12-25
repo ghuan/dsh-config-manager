@@ -898,7 +898,7 @@ export interface RollbackRewindResult {
 export type RollbackStorageProbe = () => Promise<{ ok: true } | { ok: false; detail: string }>
 
 export interface RollbackEngineOptions {
-  /** 插件数据目录（= $DSH_HOME/dsh-config-manager）；回滚点库在 dataDir/rollback-points */
+  /** 插件数据目录（= $DSH_HOME/dsh-sync-lite）；回滚点库在 dataDir/rollback-points */
   dataDir: string
   /**
    * 写入归属台账（2026-10-17 用户定案 B）。缺省 = 没有归属信息 ⇒ 预览不标 foreign，

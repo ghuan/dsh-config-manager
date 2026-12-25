@@ -20,7 +20,7 @@
 import { compareVersionStrings, isConcreteVersion } from './validator.ts'
 
 /** 被检查的 npm 包名（= package.json 的 name；单点常量，勿在别处再写一份） */
-export const PLUGIN_NPM_PACKAGE = 'dsh-config-manager'
+export const PLUGIN_NPM_PACKAGE = 'dsh-sync-lite'
 
 /** registry 的 latest 端点（体积约数 KB，只取版本号） */
 export const NPM_LATEST_URL = `https://registry.npmjs.org/${PLUGIN_NPM_PACKAGE}/latest`

@@ -28,7 +28,7 @@
 import { useRef, useSyncExternalStore } from 'react'
 import { importStepperModel, importStepperSource, type ImportStageKey } from '../../ui/import-stepper.ts'
 import {
-  importBasePathNotices, importItemCount, importPreviewStageAfter, isSkippablePluginInstall, pendingSecretRequests,
+  importBasePathNotices, importItemCount, isSkippablePluginInstall, pendingSecretRequests,
 } from '../../ui/import-wizard.ts'
 import { pickerSummary, sectionsFromPlan, type Selection } from '../../ui/selection-model.ts'
 import { ReadOnlyPlanCard } from './import-gap-panels.tsx'
@@ -52,7 +52,7 @@ import { sectionLabeler } from '../common/data/section-labels.ts'
 import { redact } from '../../security/redaction.ts'
 import { fileSelectModel, shouldRenderSelect } from './import-file-select.ts'
 import {
-  AnalyzingStep, ConflictsStage, ConfirmStage, ConsultStage, DecryptArchiveStep,
+  AnalyzingStep, ConflictsStage, ConfirmStage, DecryptArchiveStep,
   PathMappingStage, SecretsStage, SelectStep, SessionFormatDispositionField,
 } from './import-wizard-steps.tsx'
 import { CompatibilityStep, ImportingStep, ResultStep } from './import-wizard-outcome-steps.tsx'
@@ -207,10 +207,6 @@ function ImportWizardBody({ api, t }: ImportWizardViewProps) {
     setArchiveUnlockError,
     archivePassword,
     setArchivePassword,
-    consultReport,
-    consultLoading,
-    previewStage,
-    setPreviewStage,
     sessionFormatDisposition,
     setSessionFormatDisposition,
     sessionFormatFacts,
@@ -240,7 +236,7 @@ function ImportWizardBody({ api, t }: ImportWizardViewProps) {
         : step === 'compatibility'
           ? { key: 'compatibility', order: 3 }
           : step === 'preview' && phase === 'preview'
-            ? (previewStage === 'consult' ? { key: 'preview:consult', order: 4 } : { key: 'preview:select', order: 5 })
+            ? { key: 'preview:select', order: 5 }
             : phase === 'conflicts' && step === 'preview'
               ? { key: 'conflicts', order: 6 }
               : phase === 'path-mapping' && step === 'preview'
@@ -341,23 +337,6 @@ function ImportWizardBody({ api, t }: ImportWizardViewProps) {
       ...wizard.previewSummary(selectedPlan),
       pathMappingsNeeded: applicableIssues.length,
     }
-    /**
-     * 第 1 页：迁移前咨询（只读）—— 用户要求咨询**单独成页**，看完结论点「下一步」
-     * 才进入「选择要导入的内容」。因此这里把咨询卡从内容选择页挪出来。
-     */
-    if (previewStage === 'consult') {
-      return wrapStep(
-        <ConsultStage
-          consultLoading={consultLoading}
-          consultReport={consultReport}
-          error={error}
-          onNext={() => { setPreviewStage(importPreviewStageAfter('next', previewStage)) }}
-          onReset={backToCompatibility}
-          apiT={api.t}
-          t={t}
-        />,
-      )
-    }
     return wrapStep(
       <ContentSelectStage
         summary={summary}
@@ -381,7 +360,7 @@ function ImportWizardBody({ api, t }: ImportWizardViewProps) {
           if (next === 'conflicts') enterConflicts()
         }}
         onRetryPlan={() => { void goPreview() }}
-        onReset={() => { setPreviewStage(importPreviewStageAfter('back', previewStage)) }}
+        onReset={backToCompatibility}
         apiT={api.t}
         t={t}
       />,

@@ -586,7 +586,7 @@ test('导入执行 onLog：逐计划项命令日志 + 插件子进程命令行�
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cm-onlog-'))
   try {
     const src = makeContext('win32', 'C:\\Users\\alice')
-    const adapters = [...makeAdapters(), new PluginsAdapter('dsh-config-manager')]
+    const adapters = [...makeAdapters(), new PluginsAdapter('dsh-sync-lite')]
     src.settings.ns.set('general', { value: { theme: 'dark' }, revision: 1, secrets: [] })
     src.plugins.installed.set('@scope/my-plugin', { name: '@scope/my-plugin', version: '1.2.3', enabled: true })
     const zipPath = path.join(tmp, 'x.zip')

@@ -20,7 +20,7 @@ const NOW = new Date('2026-10-05T01:49:10.000Z');
 function awsInput(overrides: Record<string, unknown> = {}) {
   return {
     method: 'GET',
-    url: 'https://s3.us-east-1.amazonaws.com/demo-bucket/dsh-config-manager/index.json',
+    url: 'https://s3.us-east-1.amazonaws.com/demo-bucket/dsh-sync-lite/index.json',
     headers: { 'content-type': 'application/json' },
     body: '',
     accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
@@ -102,7 +102,7 @@ test('规范化请求字节布局：逐字等于按 AWS 规范手写的期望（
   const emptyHash = sha256Hex(body);
   const expected = [
     'PUT',
-    '/demo-bucket/dsh-config-manager/index.json',
+    '/demo-bucket/dsh-sync-lite/index.json',
     '',
     'content-type:application/json',
     'host:s3.us-east-1.amazonaws.com',
@@ -142,7 +142,7 @@ test('派生密钥链：与独立逐层 HMAC 重算一致（AWS 前缀 AWS4 / OS
 test('OSS4 方言：algorithm/头名/UNSIGNED-PAYLOAD/AdditionalHeaders/scope 终止符全部按阿里云 V4', () => {
   const out = signRequest({
     method: 'PUT',
-    url: 'https://examplebucket.oss-cn-hangzhou.aliyuncs.com/dsh-config-manager/snap-001.json',
+    url: 'https://examplebucket.oss-cn-hangzhou.aliyuncs.com/dsh-sync-lite/snap-001.json',
     headers: { 'content-type': 'application/json' },
     body: '{"x":1}',
     accessKeyId: 'LTAIEXAMPLE',
@@ -295,7 +295,7 @@ test('uriEncode / canonicalUri：RFC3986 编码、保留路径分隔符、非 AS
   assert.equal(uriEncode('a b/c', true), 'a%20b%2Fc');
   assert.equal(uriEncode("!'()*", true), '%21%27%28%29%2A');
   assert.equal(uriEncode('中文', true), '%E4%B8%AD%E6%96%87');
-  assert.equal(canonicalUri('/dsh-config-manager/snap 1.json'), '/dsh-config-manager/snap%201.json');
+  assert.equal(canonicalUri('/dsh-sync-lite/snap 1.json'), '/dsh-sync-lite/snap%201.json');
   assert.equal(canonicalUri(''), '/');
   assert.equal(canonicalUri('/%E4%B8%AD%E6%96%87'), '/%E4%B8%AD%E6%96%87', '已编码路径不得二次编码');
 });

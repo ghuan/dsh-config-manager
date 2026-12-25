@@ -450,7 +450,7 @@ export function mergeBundleDeclaration(pkgText: string, name: string): { text: s
 /* --------------------------------------------------------------- CLI 通道 */
 
 /** 15 分钟默认上限（慢网络 + git 安装），可用环境变量覆盖（CI/测试）。 */
-const INSTALL_TIMEOUT_MS = Number(process.env.DSH_CONFIG_MANAGER_INSTALL_TIMEOUT_MS) || 15 * 60 * 1000
+const INSTALL_TIMEOUT_MS = Number(process.env.DSH_SYNC_LITE_INSTALL_TIMEOUT_MS) || 15 * 60 * 1000
 
 /**
  * 非 registry 来源的依赖 spec 前缀：这些来源必须把 spec 原样交给 pnpm add，

@@ -12,7 +12,7 @@
  * - 顶层 transport 选择 + git/webdav 命名空间对象（嵌套，非扁平，避免歧义）。
  *   git 命名空间不再含 gitBin（git 可执行文件固定使用系统 PATH 中的 git）。
  * - webdav.url 不含任何凭据、拒绝 userinfo；username 可回显；
- *   password 绝不入文件（走 DSH credentials ref `DSH_CONFIG_MANAGER_SYNC_WEBDAV_PASSWORD`）。
+ *   password 绝不入文件（走 DSH credentials ref `DSH_SYNC_LITE_SYNC_WEBDAV_PASSWORD`）。
  * - 代码内为可辨识联合 SyncConfig + isGitConfig()/isWebDavConfig() 守卫。
  * - 兼容旧 v1 文件（{schemaVersion:1, repoUrl, gitBin?} 或缺 schemaVersion 视为 v1）
  *   → 读取时归一为 v2 git 形态（旧 gitBin 字段被忽略/下一次保存时丢弃）。
@@ -728,7 +728,7 @@ export function isGistProvider(value: unknown): value is GistProvider {
  *
  * 表本身在零依赖的 utils/shared-constants.ts（**唯一声明处**，t88）：客户端要显示同一个名字
  * （cloudSecretRefName()），两侧各写一份时「宿主改名、界面还提示旧名」不会红。
- * 命名与既有 syncPasswordRef 同族：DSH_CONFIG_MANAGER_SYNC_<CHANNEL>_<KIND>。
+ * 命名与既有 syncPasswordRef 同族：DSH_SYNC_LITE_SYNC_<CHANNEL>_<KIND>。
  */
 export function cloudSecretRef(provider: CloudSyncProvider): string {
   return CLOUD_SECRET_REFS[provider];
@@ -753,7 +753,7 @@ export interface CloudS3ChannelConfig {
   region: string;
   /** 桶名 */
   bucket: string;
-  /** 对象键前缀（缺省 dsh-config-manager） */
+  /** 对象键前缀（缺省 dsh-sync-lite） */
   prefix?: string;
   /** AccessKey ID（标识符，可回显；**不是**密钥） */
   accessKeyId: string;
@@ -1172,7 +1172,7 @@ export function s3ChannelView(
     endpoint: config.endpoint,
     region: config.region,
     bucket: config.bucket,
-    prefix: config.prefix ?? 'dsh-config-manager',
+    prefix: config.prefix ?? 'dsh-sync-lite',
     accessKeyId: config.accessKeyId,
     pathStyle: config.pathStyle ?? false,
     secretStored,

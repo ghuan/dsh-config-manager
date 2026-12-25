@@ -59,7 +59,7 @@ test('4 类真保留原因各成一行，still-in-remote 不逐条出现', () =>
   const view = buildPluginKeptView({
     kept: [
       { name: 'host-layer', reason: 'bundles-only', ancestorVersion: '0.2.0', localVersion: '0.2.0' },
-      { name: 'dsh-config-manager', reason: 'self', ancestorVersion: '0.3.1', localVersion: '0.3.1' },
+      { name: 'dsh-sync-lite', reason: 'self', ancestorVersion: '0.3.1', localVersion: '0.3.1' },
       { name: 'alpha', reason: 'switch-off', ancestorVersion: '1.2.0', localVersion: '1.2.0' },
       { name: 'gone-locally', reason: 'not-installed', ancestorVersion: '4.0.0' },
       { name: 'in-remote', reason: 'still-in-remote', ancestorVersion: '1.0.0' },

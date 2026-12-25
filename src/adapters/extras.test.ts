@@ -327,7 +327,7 @@ test('导入：写回 home 根本身（不落到 extras/ 子目录），包内�
 });
 
 test('createAdapters：extras 排在末位（attachments 之后）', () => {
-  const adapters = createAdapters({ includeSessions: true, selfDir: 'dsh-config-manager' });
+  const adapters = createAdapters({ includeSessions: true, selfDir: 'dsh-sync-lite' });
   assert.equal(adapters.at(-1)?.id, 'extras', '计划 D9：extras 必须在数组末位（扫描顺序即数组顺序）');
   const ids = adapters.map((a) => a.id);
   assert.ok(ids.indexOf('attachments') < ids.indexOf('extras'));

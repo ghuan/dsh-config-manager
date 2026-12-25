@@ -28,10 +28,10 @@ test('成功带 hint → warn 级（提醒不等于失败）', () => {
 
 test('成功带自动创建的远端目录 → warn 级 + 逐条列出（空串被剔除）', () => {
   const view = projectProbeResult({
-    ok: true, transport: 'webdav', message: '已连通', createdCollections: ['dsh-config-manager', '', 'snapshots'],
+    ok: true, transport: 'webdav', message: '已连通', createdCollections: ['dsh-sync-lite', '', 'snapshots'],
   });
   assert.equal(view.tone, 'warn');
-  assert.deepEqual(view.createdCollections, ['dsh-config-manager', 'snapshots']);
+  assert.deepEqual(view.createdCollections, ['dsh-sync-lite', 'snapshots']);
 });
 
 test('成功且回传快照数 → 原样透传（0 也要保留，不是「没有」）', () => {

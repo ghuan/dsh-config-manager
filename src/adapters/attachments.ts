@@ -159,7 +159,7 @@ async function scanKeyOf(ctx: HostContext, logs: readonly string[]): Promise<str
    * 两套 home 下同名日志的「相对路径 + mtime + size」可以逐项相同（复制档案后尤其常见），
    * 只按相对路径拼键会让第二个 home 直接复用第一个 home 的索引，把「谁引用哪个附件」答成
    * 别人的（引用面会因此整分区空掉）。落盘缓存不受影响：它在 home 内的
-   * `dsh-config-manager/cache/` 下，天然按 home 隔离。
+   * `dsh-sync-lite/cache/` 下，天然按 home 隔离。
    */
   if (mtime === undefined && statInfo === undefined) return null;
   const parts: string[] = [];

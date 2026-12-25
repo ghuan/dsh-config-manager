@@ -162,15 +162,15 @@ test('五种变体共用同一实现：type / 方言 / 寻址风格 / 服务名�
 });
 
 test('端点与寻址风格：virtual-host（s3/oss/cos/kodo）与 path-style（minio）各自成形', () => {
-  const virtual = resolveS3Target({ provider: 's3', bucket: BUCKET, region: 'us-east-1', prefix: 'dsh-config-manager' });
+  const virtual = resolveS3Target({ provider: 's3', bucket: BUCKET, region: 'us-east-1', prefix: 'dsh-sync-lite' });
   assert.ok(virtual.ok);
-  assert.equal(objectUrl(virtual.target, 'dsh-config-manager/index.json'),
-    'https://demo-bucket.s3.us-east-1.amazonaws.com/dsh-config-manager/index.json');
+  assert.equal(objectUrl(virtual.target, 'dsh-sync-lite/index.json'),
+    'https://demo-bucket.s3.us-east-1.amazonaws.com/dsh-sync-lite/index.json');
 
   const oss = resolveS3Target({ provider: 'oss', bucket: BUCKET, region: 'cn-hangzhou' });
   assert.ok(oss.ok);
-  assert.equal(objectUrl(oss.target, 'dsh-config-manager/index.json'),
-    'https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/dsh-config-manager/index.json');
+  assert.equal(objectUrl(oss.target, 'dsh-sync-lite/index.json'),
+    'https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/dsh-sync-lite/index.json');
 
   const cos = resolveS3Target({ provider: 'cos', bucket: BUCKET, region: 'ap-guangzhou' });
   assert.ok(cos.ok);
@@ -191,25 +191,25 @@ test('端点与寻址风格：virtual-host（s3/oss/cos/kodo）与 path-style（
 test('规范化 URI 路径：恒含 bucket，path-style 与 virtual-host 同源', () => {
   const virtual = resolveS3Target({ provider: 'oss', bucket: BUCKET, region: 'cn-hangzhou' });
   assert.ok(virtual.ok);
-  assert.equal(canonicalObjectPath(virtual.target, 'dsh-config-manager/index.json'),
-    '/demo-bucket/dsh-config-manager/index.json');
-  assert.equal(objectUrl(virtual.target, 'dsh-config-manager/index.json'),
-    'https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/dsh-config-manager/index.json',
+  assert.equal(canonicalObjectPath(virtual.target, 'dsh-sync-lite/index.json'),
+    '/demo-bucket/dsh-sync-lite/index.json');
+  assert.equal(objectUrl(virtual.target, 'dsh-sync-lite/index.json'),
+    'https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/dsh-sync-lite/index.json',
     '请求地址仍是虚拟主机形态（bucket 不在路径里）');
   const path = resolveS3Target({ provider: 'oss', bucket: BUCKET, region: 'cn-hangzhou', pathStyle: true });
   assert.ok(path.ok);
-  assert.equal(canonicalObjectPath(path.target, 'dsh-config-manager/index.json'),
-    '/demo-bucket/dsh-config-manager/index.json', 'path-style 下规范路径与请求路径一致');
-  assert.equal(objectUrl(path.target, 'dsh-config-manager/index.json'),
-    'https://oss-cn-hangzhou.aliyuncs.com/demo-bucket/dsh-config-manager/index.json');
+  assert.equal(canonicalObjectPath(path.target, 'dsh-sync-lite/index.json'),
+    '/demo-bucket/dsh-sync-lite/index.json', 'path-style 下规范路径与请求路径一致');
+  assert.equal(objectUrl(path.target, 'dsh-sync-lite/index.json'),
+    'https://oss-cn-hangzhou.aliyuncs.com/demo-bucket/dsh-sync-lite/index.json');
   // 逐段编码与 objectUrl 同口径（! ' ( ) * 这类字符不得让签名与实际路径分叉）
   assert.equal(canonicalObjectPath(virtual.target, "a/!b(c)*.json"), '/demo-bucket/a/%21b%28c%29%2A.json');
 });
 
 test('前缀归一：缺省 / 去斜杠 / 空值回落默认', () => {
-  assert.equal(normalizeObjectPrefix(undefined), 'dsh-config-manager');
+  assert.equal(normalizeObjectPrefix(undefined), 'dsh-sync-lite');
   assert.equal(normalizeObjectPrefix('/a/b/'), 'a/b');
-  assert.equal(normalizeObjectPrefix('   '), 'dsh-config-manager');
+  assert.equal(normalizeObjectPrefix('   '), 'dsh-sync-lite');
 });
 
 /* ---------------- list / upload / download / delete ---------------- */
@@ -221,7 +221,7 @@ test('list：index.json 缺失（404）→ 空列表；存在 → 按 createdAt 
 
   const metaB = computeSnapshotMeta(sampleSnapshot({ id: 'snap-b', createdAt: '2026-10-05T01:00:00.000Z' }));
   const metaA = computeSnapshotMeta(sampleSnapshot({ id: 'snap-a', createdAt: '2026-10-05T00:00:00.000Z' }));
-  store.objects.set('dsh-config-manager/index.json', JSON.stringify([metaB, metaA]));
+  store.objects.set('dsh-sync-lite/index.json', JSON.stringify([metaB, metaA]));
   const list = await t.list();
   assert.deepEqual(list.map((m) => m.id), ['snap-a', 'snap-b']);
 });
@@ -232,7 +232,7 @@ test('upload → list → download 全链路：文件分区字节往返无损（
   const snap = sampleSnapshot();
   const meta = await t.upload(snap);
   assert.deepEqual(meta, computeSnapshotMeta(snap));
-  assert.equal(store.objects.has('dsh-config-manager/snap-001.json'), true);
+  assert.equal(store.objects.has('dsh-sync-lite/snap-001.json'), true);
 
   const listed = await t.list();
   assert.equal(listed.length, 1);
@@ -275,14 +275,14 @@ test('delete：删对象 + 摘索引；对象与索引都没有 → 静默成功
   await t.upload(sampleSnapshot());
   await t.upload(sampleSnapshot({ id: 'snap-002', createdAt: '2026-10-05T02:00:00.000Z' }));
   await t.delete('snap-001');
-  assert.equal(store.objects.has('dsh-config-manager/snap-001.json'), false);
+  assert.equal(store.objects.has('dsh-sync-lite/snap-001.json'), false);
   const list = await t.list();
   assert.deepEqual(list.map((m) => m.id), ['snap-002']);
 
   const before = store.calls.length;
   await t.delete('never-existed');
   const tail = store.calls.slice(before);
-  assert.deepEqual(tail.filter((c) => c.method !== 'GET').map((c) => c.method + ' ' + c.key), ['DELETE dsh-config-manager/never-existed.json'], '只允许一次删除尝试');
+  assert.deepEqual(tail.filter((c) => c.method !== 'GET').map((c) => c.method + ' ' + c.key), ['DELETE dsh-sync-lite/never-existed.json'], '只允许一次删除尝试');
   assert.equal(tail.some((c) => c.method === 'PUT'), false, '索引里本就没有该 id → 不得再写索引');
 });
 
@@ -308,7 +308,7 @@ test('阿里云 OSS 变体：请求头走 OSS4（x-oss-date / x-oss-content-sha2
   const t = new S3Transport(makeOptions(store, { provider: 'oss', endpoint: 'https://oss-cn-hangzhou.aliyuncs.com', region: 'cn-hangzhou', pathStyle: undefined }));
   await t.list();
   const call = store.calls[0]!;
-  assert.equal(call.url, 'https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/dsh-config-manager/index.json');
+  assert.equal(call.url, 'https://demo-bucket.oss-cn-hangzhou.aliyuncs.com/dsh-sync-lite/index.json');
   assert.equal(call.headers['x-oss-date'], '20261005T014910Z');
   assert.equal(call.headers['x-oss-content-sha256'], 'UNSIGNED-PAYLOAD');
   assert.equal(call.headers['x-amz-date'], undefined);
@@ -329,13 +329,13 @@ test('阿里云 OSS 变体：请求头走 OSS4（x-oss-date / x-oss-content-sha2
     dialect: OSS_SIG_V4,
     now: FIXED_NOW,
   } as const;
-  const withBucket = signRequest({ ...signedInput, canonicalPath: '/demo-bucket/dsh-config-manager/index.json' });
+  const withBucket = signRequest({ ...signedInput, canonicalPath: '/demo-bucket/dsh-sync-lite/index.json' });
   assert.equal(call.headers['authorization'], withBucket.authorization, '通道必须按 /<bucket>/<key> 签规范 URI');
   const withoutBucket = signRequest({ ...signedInput });
   assert.notEqual(call.headers['authorization'], withoutBucket.authorization,
     '缺 bucket 的规范 URI 签名必须不同（这正是 v0.1.81 恒报 SignatureDoesNotMatch 的原因）');
-  assert.equal(withBucket.canonicalRequest.split('\n')[1], '/demo-bucket/dsh-config-manager/index.json');
-  assert.equal(withoutBucket.canonicalRequest.split('\n')[1], '/dsh-config-manager/index.json');
+  assert.equal(withBucket.canonicalRequest.split('\n')[1], '/demo-bucket/dsh-sync-lite/index.json');
+  assert.equal(withoutBucket.canonicalRequest.split('\n')[1], '/dsh-sync-lite/index.json');
 });
 
 test('密钥纪律：错误消息里的响应体被脱敏（密钥绝不出现），且目标对象不含任何密钥', async () => {
@@ -380,9 +380,9 @@ test('blob 外置：会话分区落 <prefix>/blobs/<sha256>，快照里只留引
   await t.upload(snap);
   const sessions = plain(snap).sessions as unknown as { files: { data: Uint8Array }[] };
   const hash = sha256Hex(sessions.files[0]!.data);
-  assert.equal(store.objects.has('dsh-config-manager/blobs/' + hash), true);
-  assert.equal(store.objects.get('dsh-config-manager/blobs/' + hash), Buffer.from([1, 2, 3, 4]).toString('base64'));
-  const storedSnapshot = store.objects.get('dsh-config-manager/snap-001.json') ?? '';
+  assert.equal(store.objects.has('dsh-sync-lite/blobs/' + hash), true);
+  assert.equal(store.objects.get('dsh-sync-lite/blobs/' + hash), Buffer.from([1, 2, 3, 4]).toString('base64'));
+  const storedSnapshot = store.objects.get('dsh-sync-lite/snap-001.json') ?? '';
   assert.ok(storedSnapshot.includes('blobRefs'), '快照里必须是引用形态');
   assert.equal(storedSnapshot.includes('AQIDBA=='), false, '会话字节不得内联进快照');
 
@@ -401,8 +401,8 @@ test('blob 去重：新快照带同一会话内容 → 不再 PUT blob（零传�
   const before = store.calls.length;
   await t.upload(sampleSnapshot({ id: 'snap-002', createdAt: '2026-10-05T03:00:00.000Z' }));
   const puts = store.calls.slice(before).filter((c) => c.method === 'PUT').map((c) => c.key).sort();
-  assert.deepEqual(puts, ['dsh-config-manager/index.json', 'dsh-config-manager/snap-002.json'], '只写快照与索引，blob 已存在不再传');
-  assert.equal(puts.some((k) => k === 'dsh-config-manager/blobs/' + hash), false);
+  assert.deepEqual(puts, ['dsh-sync-lite/index.json', 'dsh-sync-lite/snap-002.json'], '只写快照与索引，blob 已存在不再传');
+  assert.equal(puts.some((k) => k === 'dsh-sync-lite/blobs/' + hash), false);
 });
 
 test('blob 缺失 → 下载硬失败（绝不降级成空分区）', async () => {
@@ -410,7 +410,7 @@ test('blob 缺失 → 下载硬失败（绝不降级成空分区）', async () =
   const t = new S3Transport(makeOptions(store));
   await t.upload(sampleSnapshot());
   for (const key of [...store.objects.keys()]) {
-    if (key.startsWith('dsh-config-manager/blobs/')) store.objects.delete(key);
+    if (key.startsWith('dsh-sync-lite/blobs/')) store.objects.delete(key);
   }
   await assert.rejects(t.download('snap-001'), /blob 缺失|拒绝降级/);
 });
@@ -422,17 +422,17 @@ test('blob GC：删除最后一份快照后回收超保护窗的无人引用 blo
   const hash = sha256Hex(data);
   const old = Date.now() - 11 * 60 * 1000;
   const meta = computeSnapshotMeta(sampleSnapshot({ id: 'old-snap' }));
-  store.objects.set('dsh-config-manager/index.json', JSON.stringify([meta]));
-  store.objects.set('dsh-config-manager/old-snap.json', JSON.stringify({
+  store.objects.set('dsh-sync-lite/index.json', JSON.stringify([meta]));
+  store.objects.set('dsh-sync-lite/old-snap.json', JSON.stringify({
     id: 'old-snap',
     createdAt: '2026-10-05T00:00:00.000Z',
     manifest: meta.manifest,
     sections: { sessions: { version: 1, blobRefs: [{ relativePath: 'a.jsonl', blobHash: hash, sizeBytes: 3 }] } },
   }));
-  store.objects.set('dsh-config-manager/blobs/' + hash, Buffer.from(data).toString('base64'));
-  store.objects.set('dsh-config-manager/blobs-index.json', JSON.stringify({ [hash]: old }));
+  store.objects.set('dsh-sync-lite/blobs/' + hash, Buffer.from(data).toString('base64'));
+  store.objects.set('dsh-sync-lite/blobs-index.json', JSON.stringify({ [hash]: old }));
 
   await t.delete('old-snap');
-  assert.equal(store.objects.has('dsh-config-manager/blobs/' + hash), false, '无人引用的旧 blob 必须被回收');
-  assert.deepEqual(JSON.parse(store.objects.get('dsh-config-manager/blobs-index.json') ?? '{}'), {});
+  assert.equal(store.objects.has('dsh-sync-lite/blobs/' + hash), false, '无人引用的旧 blob 必须被回收');
+  assert.deepEqual(JSON.parse(store.objects.get('dsh-sync-lite/blobs-index.json') ?? '{}'), {});
 });

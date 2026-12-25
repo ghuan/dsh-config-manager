@@ -343,7 +343,7 @@ export interface LockTimerApi {
 }
 
 export interface EnvLockManagerOptions {
-  /** dataDir（缺省 ~/.dsh/dsh-config-manager）—— 锁在 <dataDir>/locks */
+  /** dataDir（缺省 ~/.dsh/dsh-sync-lite）—— 锁在 <dataDir>/locks */
   dataDir?: string
   /** 覆盖绝对 locks 目录（测试/CLI 注入） */
   locksDir?: string
@@ -653,7 +653,7 @@ export class EnvironmentLockManager {
   }
 
   constructor(opts: EnvLockManagerOptions = {}) {
-    this.locksDir = opts.locksDir ?? path.join(opts.dataDir ?? path.join(os.homedir(), '.dsh', 'dsh-config-manager'), LOCKS_DIR)
+    this.locksDir = opts.locksDir ?? path.join(opts.dataDir ?? path.join(os.homedir(), '.dsh', 'dsh-sync-lite'), LOCKS_DIR)
     this.io = opts.io ?? defaultIo()
     this.probe = opts.probe ?? defaultProbe()
     this.now = opts.now ?? (() => Date.now())

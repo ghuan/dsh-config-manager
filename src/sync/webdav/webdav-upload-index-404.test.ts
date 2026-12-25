@@ -19,7 +19,7 @@ import { WebDavTransport } from './webdav-transport.ts';
 import type { WebDavRequestFn, WebDavResponse } from './webdav-transport.ts';
 import type { SyncSnapshot } from '../transport.ts';
 
-const COL = 'https://dav.example.com/dav/dsh-config-manager';
+const COL = 'https://dav.example.com/dav/dsh-sync-lite';
 const BLOB_HASH = 'a'.repeat(64);
 const OLD_BLOB_MS = Date.now() - 11 * 60 * 1000;
 
@@ -87,7 +87,7 @@ function makeRemote(opts: {
       if (method === 'DELETE') { deletedBlobs.push(hash); blobs.delete(hash); return mkRes(204); }
       return mkRes(405);
     }
-    const m = /^https:\/\/dav\.example\.com\/dav\/dsh-config-manager\/([^/]+)\.json$/.exec(url);
+    const m = /^https:\/\/dav\.example\.com\/dav\/dsh-sync-lite\/([^/]+)\.json$/.exec(url);
     if (m !== null) {
       const id = m[1] as string;
       if (method === 'GET') {

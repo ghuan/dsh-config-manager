@@ -19,7 +19,7 @@ import { zhMsg } from '../../core/messages.ts'
 import { sha256Hex } from '../../utils/hashing.ts'
 
 const BASE = 'https://dav.example.com/dav/config'
-const COL = BASE + '/dsh-config-manager'
+const COL = BASE + '/dsh-sync-lite'
 const BLOBS_COL = COL + '/blobs'
 const INDEX_URL = COL + '/index.json'
 const BLOBS_INDEX_URL = COL + '/blobs-index.json'

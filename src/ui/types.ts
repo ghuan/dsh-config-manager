@@ -9,7 +9,6 @@
  */
 import type { SectionId } from '../schema/types.ts';
 import type { AuditReport } from '../schema/audit-report.ts';
-import type { DiskUsageReport } from '../core/disk-usage.ts';
 import type {
   SessionHealthResponse,
   SessionRepairResult,
@@ -288,8 +287,6 @@ export interface DiskUsageCleanupResult {
   errors: number;
   /** 逐条删除记录（相对 dataDir 的描述 + 字节数） */
   detail: string[];
-  /** 清理后重新体检的报告 */
-  report: DiskUsageReport;
 }
 
 /* ---------------- Recovery（Phase 5：引导式恢复工作流） ---------------- */

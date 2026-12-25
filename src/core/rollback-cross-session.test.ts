@@ -54,7 +54,7 @@ async function makeFixture(): Promise<Fixture> {
   // os.tmpdir() 在 Windows/macOS 上可能给未规范化的拼写，而引擎内部一律 realpath ⇒ 先 realpath
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cm-cross-session-')))
   const homeDir = path.join(root, 'home')
-  const dataDir = path.join(homeDir, 'dsh-config-manager')
+  const dataDir = path.join(homeDir, 'dsh-sync-lite')
   const unitDir = path.join(homeDir, 'sessions', 'proj-key', 'session-1111')
   const workspaceDir = path.join(root, 'ws')
   const projDir = path.join(workspaceDir, 'proj')

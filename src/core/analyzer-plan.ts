@@ -73,7 +73,7 @@ export async function buildPlanFromAnalyzed(
   // F4 删除墓碑过滤：读取本地删除墓碑（<dataDir>/tombstones.json；缺失/损坏 → 空列表安全降级），
   // 剔除命中墓碑的计划项（插件 / 技能 / 文件类条目 + 分区级墓碑整分区跳过）。
   // 过滤是纯函数（applyTombstoneFilter），此处只负责加载数据并调用。
-  const tombstones = await loadTombstones(ctx.fs, path.join(ctx.homeDir, 'dsh-config-manager'));
+  const tombstones = await loadTombstones(ctx.fs, path.join(ctx.homeDir, 'dsh-sync-lite'));
   const { items: planItems, skipped: skippedTombstoned } = applyTombstoneFilter(items, tombstones);
 
   // 会话格式处置的落点：把「本机读不了」标到**具体计划项**上（unitId = projectKey/会话目录）。

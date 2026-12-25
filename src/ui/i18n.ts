@@ -96,7 +96,7 @@ export const uiZh = {
   'report.unit.credentials': '项凭据状态',
   'report.unit.notes': '条说明',
   // 错误
-  'error.notMounted': 'config-manager 服务未挂载（插件未加载）：请确认 profile 中已安装 dsh-config-manager 并重启 DSH',
+  'error.notMounted': 'config-manager 服务未挂载（插件未加载）：请确认 profile 中已安装 dsh-sync-lite 并重启 DSH',
   'error.apiPathMissed': '接口路径未命中（HTTP {status}）：请求前缀为 {base}，但该路径没有返回 JSON —— 若你经反向代理挂在子路径下，请检查代理是否转发了这个前缀（issue #108）',
   'error.httpInvalidJson': 'HTTP {status}: 无效的 JSON 响应',
   // 写入门被挡（423/409 家族）：原因逐字取宿主给的 `{error}`，这里只补「出口在哪」。
@@ -800,7 +800,7 @@ export const uiEn: Record<UiTextKey, string> = {
   'report.unit.workspaces': '{n, plural, workspace|workspaces}',
   'report.unit.credentials': '{n, plural, credential status item|credential status items}',
   'report.unit.notes': '{n, plural, note|notes}',
-  'error.notMounted': 'config-manager service is not mounted (plugin not loaded): make sure dsh-config-manager is installed in the profile and restart DSH',
+  'error.notMounted': 'config-manager service is not mounted (plugin not loaded): make sure dsh-sync-lite is installed in the profile and restart DSH',
   'error.apiPathMissed': 'API path not matched (HTTP {status}): the request prefix is {base} but that path did not return JSON — if you serve DSH under a reverse-proxy sub-path, check that this prefix is proxied (issue #108)',
   'error.httpInvalidJson': 'HTTP {status}: invalid JSON response',
   // Write-gate rejections (423/409 family): the reason comes verbatim from the host's `{error}`;

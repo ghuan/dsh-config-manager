@@ -15,7 +15,7 @@ import { indexKey, objectUrl, resolveS3Target } from './s3-providers.ts';
 import { signRequest } from './sigv4.ts';
 import type { SyncSnapshotMeta } from '../transport.ts';
 
-const PREFIX = 'dsh-config-manager';
+const PREFIX = 'dsh-sync-lite';
 const OLD_BLOB_MS = Date.now() - 11 * 60 * 1000;
 const BLOB_HASH = 'b'.repeat(64);
 

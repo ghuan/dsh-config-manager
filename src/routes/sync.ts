@@ -41,12 +41,10 @@ function extractPathMappings(body: Record<string, unknown>): PathMapping[] {
   }
   return out
 }
-import { REVIEW_KINDS, ROUTE_TIMEOUT_MS, SyncRouteError, buildAutosyncStatus, buildAutosyncStatusByChannel, credentialRef, extractSyncSections, extractSyncSessions, isAutosyncInterval, isGitHubAuthMissing, isToolchainChangeItem, legacyPendingMergeVisible, planToConfirmItems, syncScopeOrDefault, withTimeout, writeSyncRouteError } from './route-support.ts'
+import { REVIEW_KINDS, ROUTE_TIMEOUT_MS, SyncRouteError, credentialRef, extractSyncSections, extractSyncSessions, isToolchainChangeItem, legacyPendingMergeVisible, planToConfirmItems, syncScopeOrDefault, withTimeout, writeSyncRouteError } from './route-support.ts'
 import { GitHubApiError } from '../market/github-repos.ts'
 import type { SectionId } from '../schema/types.ts'
 import { redact } from '../security/redaction.ts'
-import { shouldRunOnEnable, readAutosyncConfig, writeAutosyncConfig, clampRemoteCheckMs, clearLastRunResult } from '../sync/autosync-config.ts'
-import { normalizeAutoApplySections } from '../sync/auto-apply-sections.ts'
 import { isValidExportFileName } from '../sync/backup-files.ts'
 import { DeviceFlowStore } from '../sync/github-auth.ts'
 import { channelOf, clearSyncChannel, isWebDavConfig, listCloudConfiguredProviders, parseSyncChannel, readFullSyncConfig, writeSyncConfig, gistChannelView, s3ChannelView, cloudSecretRef, S3_COMPAT_PROVIDERS, GIST_PROVIDER } from '../sync/sync-config.ts'
@@ -55,8 +53,7 @@ import { SyncEngine } from '../sync/sync-engine.ts'
 import { isProbeUnsupported } from '../sync/transport.ts'
 import type { ApplyItemsReport } from '../sync/sync-engine.ts'
 import { readSyncHistory } from '../sync/sync-history.ts'
-import { readBackupSchedule } from '../sync/backup-schedule-config.ts'
-import { SYNC_SELECTION_SCHEMA_VERSION, normalizePluginAssetsInclude, normalizePluginDataInclude, normalizeSessionsInclude, normalizeSessionsLimit, seedPluginAssetsIncludeFromBackup, seedPluginDataIncludeFromBackup, writeSyncSelection } from '../sync/sync-selection.ts'
+import { SYNC_SELECTION_SCHEMA_VERSION, normalizePluginAssetsInclude, normalizePluginDataInclude, normalizeSessionsInclude, normalizeSessionsLimit, writeSyncSelection } from '../sync/sync-selection.ts'
 import type { SyncSelection, SyncSelectionMode } from '../sync/sync-selection.ts'
 import { loadSyncState } from '../sync/sync-state.ts'
 import { resolveSessionFormatDisposition, sessionFormatAbortResponse } from './session-format.ts'
@@ -165,14 +162,12 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     msg,
     prepareSync,
     resolveSyncPassword,
-    scheduler,
     selectionCache,
     selectionOptInSections,
     selectionView,
     selectionViewByChannel,
     syncCredentialsByChannelView,
     syncDir,
-    syncRootDir,
     syncPasswordConfigured,
     syncSectionCatalog,
     syncSessions,
@@ -325,10 +320,6 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
       syncSelectionByChannel: await selectionViewByChannel(),
       // 全部通道的同步密码保存状态（加密/解密；只回布尔，值永不回传浏览器）
       syncCredentialsByChannel: await syncCredentialsByChannelView(),
-      // 自动同步当前状态（当前激活通道；供 UI 顶部开关回填；§3.9）
-      autosync: await buildAutosyncStatus(syncDir, transport),
-      // 全部通道的自动同步状态（git/webdav 各自独立；UI 按当前 tab 取对应通道）
-      autosyncByChannel: await buildAutosyncStatusByChannel(syncDir),
       // 待裁决分区（P2，2026-11-14 真机事故）：远端有比基线新的快照、且自动同步撞上冲突时，
       // sync-state.pendingMerge 会记录「哪些分区等人裁决」与「从什么时候开始挂着的」。
       // 首页「待裁决」徽章据此从纯颜色变成可点击入口（跳同步页打开裁决视图）。
@@ -362,7 +353,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
   return [
     // ------------------------------------------------------ sync/status
     // m-sync-ui：同步状态（通道配置 / 凭据状态 / 上次同步 / 分区数）。只读，无 secret 值。
-    endpoint({ path: '/api/dsh-config-manager/sync/status', methods: ['GET'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/status', methods: ['GET'] }, async (req, res) => {
       try {
         // detail=0：跳过 workDir 的 ahead / dirty / remoteSnapshots（省 5 次 git 子进程启动）。
         // 缺省仍做完整自检 —— 老调用方按原语义继续拿到全部字段，关掉时那三项如实回 null。
@@ -383,7 +374,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     //   reclone = 删除工作副本目录后重新 clone（**丢弃未上行的本地提交**）→ 必须显式 confirm。
     // 写动作 → 过 mutation gate（SAFE MODE / 环境锁）；删除边界见 GitTransport.rebuildWorkDir
     // （目录非空且无 .git 一律拒绝，绝不删来路不明的目录）。
-    endpoint({ path: '/api/dsh-config-manager/sync/workdir/reset', methods: ['POST'] }, withMutationGate('sync-workdir-reset', async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/workdir/reset', methods: ['POST'] }, withMutationGate('sync-workdir-reset', async (req, res) => {
       try {
         const body = await requireJsonObject(req)
         const mode = body['mode'] === undefined ? 'relink' : body['mode']
@@ -420,7 +411,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // m-sync-config：保存同步通道配置（parseSyncBody 校验 + password/token 写 DSH credentials +
     // writeSyncConfig 落盘）。UI 表单自动保存 /「保存配置」按钮调用；响应为轻量状态视图
     // （仅凭据布尔，无 secret 值），供 UI 直接刷新徽章而不必重拉 status 覆盖正在编辑的表单。
-    endpoint({ path: '/api/dsh-config-manager/sync/config', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/config', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         // -------------------------------------------------- 断开通道（用户要求：配置过就必须能删掉）
@@ -450,10 +441,6 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
           }
           await credentials.unset(credentialRef(passwordRef('ENCRYPT', channel)))
           await credentials.unset(credentialRef(passwordRef('DECRYPT', channel)))
-          const auto = await readAutosyncConfig(syncDir, channel)
-          await writeAutosyncConfig(syncDir, channel, { ...auto, enabled: false, consecutiveFailures: 0 })
-          // 立即让调度器丢掉该通道的定时器（否则内存里的旧排期会继续对已删通道发请求）
-          if (scheduler) scheduler.reload().catch(() => { /* 尽力而为 */ })
           // 「记住的通道」指向被删通道 → 改指剩下的那条：否则产物库/页面回填会继续拿它去请求
           const prefs = await readUiPrefs(syncDir)
           if (cleared.hasRemaining && prefs.lastSyncChannel === channel) {
@@ -498,7 +485,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // m-self：保存插件 UI 偏好（当前为上次选择的同步通道；ui-prefs.json，随 self 分区进备份）。
     // 纯偏好、无 secret；失败仅提示，不阻断同步主流程。
     // 经 updateUiPrefs 局部合并写：不覆盖其他端点（star-prompt）刚写入的字段。
-    endpoint({ path: '/api/dsh-config-manager/sync/ui-prefs', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/ui-prefs', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const channel: UiPrefsChannel | undefined = parseSyncChannel(body['lastSyncChannel'])
@@ -522,7 +509,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // m-sync-ui：推送（导出 portable 分区 → 提交私有仓库 → 更新 sync-state）。
     // token 可选：非空先写入 DSH credentials；成功则记忆仓库配置（回填表单用）。
     // sections 可选（高级/自定义导出）：只推送勾选的分区；缺省 = 默认模式全部推荐分区。
-    endpoint({ path: '/api/dsh-config-manager/sync/push', methods: ['POST'] }, withMutationGate('sync-push', async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/push', methods: ['POST'] }, withMutationGate('sync-push', async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)
@@ -535,19 +522,6 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
         const bodyPluginAssetsInclude = Array.isArray(body['pluginAssetsInclude'])
           ? normalizePluginAssetsInclude(body['pluginAssetsInclude'])
           : undefined
-        const needSeedData = bodyPluginDataInclude === undefined && sections !== undefined && sections.includes('pluginData')
-        const needSeedAssets = bodyPluginAssetsInclude === undefined && sections !== undefined && sections.includes('pluginAssets')
-        if (needSeedData || needSeedAssets) {
-          const cachedSel = selectionCache[pushChannel]
-          if (cachedSel !== undefined && ((needSeedData && cachedSel.pluginDataInclude === undefined) || (needSeedAssets && cachedSel.pluginAssetsInclude === undefined))) {
-            const backup = await readBackupSchedule(syncRootDir).catch(() => undefined)
-            let seeded = cachedSel
-            if (needSeedData) seeded = seedPluginDataIncludeFromBackup(seeded, backup?.includeItems?.pluginData)
-            if (needSeedAssets) seeded = seedPluginAssetsIncludeFromBackup(seeded, backup?.includeItems?.pluginAssets)
-            selectionCache[pushChannel] = seeded
-            await writeSyncSelection(syncDir, pushChannel, seeded).catch(() => undefined)
-          }
-        }
         // 用户驱动的推送：放行持久化选择里勾选的可选分区（mcp / sessions / pluginData），否则它们按非 portable 跳过
         const engine = makeSyncEngine(syncCfg, { optInSections: selectionOptInSections(pushChannel) })
         const snapshotId =
@@ -616,7 +590,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // ------------------------------------------------------ sync/pull
     // m-sync-ui：拉取差异预览（只读：list/download → 转临时 ZIP → Importer 分析出计划摘要）。
     // 绝不直接写配置、绝不执行导入（executeImportPlan 由上层按用户确认驱动）。
-    endpoint({ path: '/api/dsh-config-manager/sync/pull', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/pull', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)
@@ -670,7 +644,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // m-github-oauth：发起 GitHub OAuth device flow。请求 GitHub 取设备码，宿主登记
     // （flowId → device_code 只存内存），返回 UI 展示用的 user_code + 授权页 URL。
     // client_id 来自插件配置；未配置时给出可操作指引（不会凭空认证）。
-    endpoint({ path: '/api/dsh-config-manager/sync/github/start', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/github/start', methods: ['POST'] }, async (req, res) => {
       if (githubClientId === undefined || githubClientId === '') {
         writeJson(res, 400, {
           error: msg('host.githubMissingClientId'),
@@ -703,7 +677,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // m-github-oauth：轮询授权结果。凭 flowId 取回宿主登记的 device_code → GitHub 换 token
     // → 成功则立即写入 DSH credentials（本档案的 token 槽位，与手动 token 同槽），
     // token 绝不回传浏览器；pending 返回下次轮询延迟；终止态（denied/expired/error）清理登记。
-    endpoint({ path: '/api/dsh-config-manager/sync/github/poll', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/github/poll', methods: ['POST'] }, async (req, res) => {
       const body = await readJsonBody(req)
       const flowId = typeof body?.['flowId'] === 'string' ? body['flowId'] : ''
       if (flowId === '') {
@@ -746,7 +720,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     }),
     // -------------------------------------------------- sync/github/cancel
     // m-github-oauth：取消登录流程（丢弃宿主侧 device_code 登记，零副作用）。
-    endpoint({ path: '/api/dsh-config-manager/sync/github/cancel', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/github/cancel', methods: ['POST'] }, async (req, res) => {
       const body = await readJsonBody(req)
       const flowId = typeof body?.['flowId'] === 'string' ? body['flowId'] : ''
       if (flowId === '') {
@@ -761,7 +735,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // 供 UI 判定「是否已登录」→ 已登录隐藏 GitHub 登录区块、token 失效则重新展示。
     // 只回布尔 + 登录名（非敏感），token 值绝不回传；仅 401（无效/过期）→ valid:false，
     // 其余错误（网络/限流）向上抛，由 UI 兜底（不误判登出）。
-    endpoint({ path: '/api/dsh-config-manager/sync/github/validate', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/github/validate', methods: ['POST'] }, async (req, res) => {
       try {
         let configured = false
         let valid = false
@@ -788,44 +762,10 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
         writeJson(res, 500, { error: redact(error instanceof Error ? error.message : String(error)) })
       }
     }),
-    // ------------------------------------------ sync/github/repositories
-    // 仓库选择器（issue：同步通道支持「选择已有仓库 / 新建仓库」）：
-    //   GET  → 列出当前用户可见仓库（按最近更新排序），供 UI 下拉选择；
-    //   POST → 新建**私有**仓库（body: { name, description? }），返回仓库信息供回填 repoUrl。
-    // token 来源与 /sync/github/validate 完全一致（DSH credentials 的本档案 token 槽位），
-    // 401（未登录 / token 失效）单独映射，其余错误走通用 500 —— 与 me 路由同一口径。
-    // 不进 mutation gate：两步都不写本地文件（只读列举 + 幂等元操作），
-    // 而 gate 在 SAFE MODE 下会直接拒绝，会把「选仓库」变成不可用功能。
-    endpoint({ path: '/api/dsh-config-manager/sync/github/repositories', methods: ['GET', 'POST'] }, async (req, res) => {
-      try {
-        if (req.method === 'GET') {
-          const repos = await meGitHubRest.listRepos()
-          writeJson(res, 200, { ok: true, repos })
-          return
-        }
-        const body = await readJsonBody(req)
-        const name = typeof body?.['name'] === 'string' ? body['name'].trim() : ''
-        if (name === '') {
-          writeJson(res, 400, { error: 'name is required' })
-          return
-        }
-        const description = typeof body?.['description'] === 'string' ? body['description'].trim() : ''
-        // private 恒为 true（宿主强制）：同步仓库必须私有，public 会把配置内容公开。
-        // 客户端**不能**通过 body 把它改成公开 —— 安全约束落在宿主侧，不依赖 UI。
-        const repo = await meGitHubRest.createRepo(name, {
-          private: true,
-          ...(description !== '' ? { description } : {}),
-        })
-        writeJson(res, 200, { ok: true, repo })
-      } catch (error) {
-        const status = isGitHubAuthMissing(error) ? 401 : 500
-        writeJson(res, status, { error: redact(error instanceof Error ? error.message : String(error)) })
-      }
-    }),
     // ------------------------------------------------------ sync/history
     // P2：列出本地祖先快照目录的 manifest.json（id/createdAt/sectionHashes），
     // 同时统计 review-queue 中关联到该 snapshotId 的项数。
-    endpoint({ path: '/api/dsh-config-manager/sync/history', methods: ['GET'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/history', methods: ['GET'] }, async (req, res) => {
       try {
         const localDir = join(syncDir, 'snapshots')
         const entries = await fs.readdir(localDir).catch(() => [])
@@ -892,7 +832,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // 远端唯一写副作用 = webdav 幂等 MKCOL 补齐上级目录（那正是它要修的故障：目录不存在）。
     // 失败一律 200 + ok:false —— 「测试连接」是**预期会失败**的诊断动作，用 5xx 表达会被 UI
     // 当成基础设施故障；文案由通道层本地化并脱敏后原样带回。
-    endpoint({ path: '/api/dsh-config-manager/sync/probe', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/probe', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)
@@ -927,7 +867,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // 'zipPath is required and must reference a staged backup'）。
     // 同步目录本身也**刻意**不是暂存根 —— 那里放的是同步配置 / 状态 / 历史，不对外暴露。
     // 只读远端：不改远端、不动同步基线（基线只在 apply 之后推进）。
-    endpoint({ path: '/api/dsh-config-manager/sync/download', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/download', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)
@@ -965,7 +905,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // （语义与边界见 SyncEngine.deleteSnapshot）。与 /backup-files/delete、/snapshots/delete 同类，
     // 是破坏性写动作 → 过 mutation gate：并发写入被明确挡成 423，而不是两次写入互相踩。
     // 远端不存在视为成功（transport 契约），所以重复点删除不会报错。
-    endpoint({ path: '/api/dsh-config-manager/sync/snapshot-delete', methods: ['POST'] }, withMutationGate('sync-snapshot-delete', async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/snapshot-delete', methods: ['POST'] }, withMutationGate('sync-snapshot-delete', async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const rawId = body['snapshotId']
@@ -985,7 +925,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     })),
     // ------------------------------------------------------ sync/snapshots-list
     // m-sync-v2：远端历史快照列表（供「选择历史快照」下拉）。
-    endpoint({ path: '/api/dsh-config-manager/sync/snapshots-list', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/snapshots-list', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)
@@ -1029,7 +969,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     }),
     // ------------------------------------------------------ sync/sync
     // m-sync-v2：一键同步第一步 —— 拉取 → 差异确认会话（内存登记临时 ZIP + ImportPlan）。
-    endpoint({ path: '/api/dsh-config-manager/sync/sync', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/sync', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)
@@ -1099,7 +1039,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     }),
     // ------------------------------------------------------ sync/apply-items
     // m-sync-v2：一键同步第二步 —— 按用户对差异项的逐项决策执行导入。
-    endpoint({ path: '/api/dsh-config-manager/sync/apply-items', methods: ['POST'] }, withMutationGate('sync-apply', async (req, res, lockCtx, journalCtx) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/apply-items', methods: ['POST'] }, withMutationGate('sync-apply', async (req, res, lockCtx, journalCtx) => {
       const body = await requireJsonObject(req)
       try {
         const syncSessionId = typeof body['syncSessionId'] === 'string' ? body['syncSessionId'] : ''
@@ -1238,7 +1178,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     }, { deferredSnapshot: true })),
     // ------------------------------------------------------ sync/cancel
     // m-sync-v2：取消 / 清理差异确认会话（丢弃临时 ZIP，零副作用）。
-    endpoint({ path: '/api/dsh-config-manager/sync/cancel', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/cancel', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncSessionId = typeof body['syncSessionId'] === 'string' ? body['syncSessionId'] : ''
@@ -1254,123 +1194,11 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
         writeSyncRouteError(res, error)
       }
     }),
-    // ------------------------------------------------------ sync/autosync
-    // m-sync-v2：自动同步配置读写（按通道：开关 + 兜底间隔 + 启动阈值 + realtime 监听/远端轮询
-    // + 自动应用等级 + 冲突策略 + 运行状态）。
-    // GET = 读全部通道状态（{ git, webdav }）；POST = 写指定通道（body.transport，缺省 git）。
-    // 同一路径注册为一个 exact 路由（方法内部分发），避免 webserver 对重复 exact 路径报错。
-    endpoint({ path: '/api/dsh-config-manager/sync/autosync', methods: ['GET', 'POST'] }, async (req, res) => {
-      if (req.method === 'GET') {
-        try {
-          writeJson(res, 200, await buildAutosyncStatusByChannel(syncDir))
-        } catch (error) {
-          writeSyncRouteError(res, error)
-        }
-        return
-      }
-      const body = await requireJsonObject(req)
-      try {
-        // 按通道读写：git/webdav 各自的自动同步配置与运行状态独立（缺省 git 兜底）
-        const channel: SyncTransportType = parseSyncChannel(body['transport']) ?? 'git'
-        const cfg = await readAutosyncConfig(syncDir, channel)
-        // 「这次 POST 是不是把开关从关拨到开」必须在覆盖字段之前拍下来（issue #105 建议 4）
-        const wasEnabled = cfg.enabled
-        if (typeof body['enabled'] === 'boolean') cfg.enabled = body['enabled']
-        if (typeof body['interval'] === 'string' && isAutosyncInterval(body['interval'])) cfg.interval = body['interval']
-        if (typeof body['startupMinIntervalMs'] === 'number' && Number.isFinite(body['startupMinIntervalMs']) && body['startupMinIntervalMs'] > 0) {
-          cfg.startupMinIntervalMs = body['startupMinIntervalMs']
-        }
-        // 真·自动同步：本地改动即时触发开关 + 远端轮询节奏（非法值一律忽略，绝不写 NaN）
-        if (typeof body['realtime'] === 'boolean') cfg.realtime = body['realtime']
-        if (typeof body['remoteCheckMs'] === 'number' && Number.isFinite(body['remoteCheckMs'])) {
-          cfg.remoteCheckMs = clampRemoteCheckMs(body['remoteCheckMs'])
-        }
-        // 自动应用等级：low = 只自动落低风险分区；medium = plugins/mcp 也自动落盘
-        if (body['autoApplyTier'] === 'low' || body['autoApplyTier'] === 'medium') {
-          cfg.autoApplyTier = body['autoApplyTier']
-        }
-        // 自动应用分区白名单：**只接受数组**（元素在 normalize 里按候选面收窄：未注册 / high /
-        // manual-only 一律剔除，手改 body 也塞不进危险分区）。非数组（含 null / 字符串 / 对象）
-        // 一律忽略 —— 缺字段的旧客户端语义不变。
-        if (Array.isArray(body['autoApplySections'])) {
-          cfg.autoApplySections = normalizeAutoApplySections(body['autoApplySections'])
-        }
-        // 失败回滚开关：只接受 boolean（"false" / 0 / null 之类一律忽略，绝不按假值静默落盘）
-        if (typeof body['rollbackOnError'] === 'boolean') {
-          cfg.rollbackOnError = body['rollbackOnError']
-        }
-        // 冲突策略：ask = 保留冲突待人工裁决；local = 保留本机并推上去（缺省）
-        if (body['conflictPolicy'] === 'ask' || body['conflictPolicy'] === 'local') {
-          cfg.conflictPolicy = body['conflictPolicy']
-        }
-        // issue #105：这里写的是**配置**，不是一轮运行结果。此前 readAutosyncConfig 读到的
-        // 上一轮 lastRunMessage/lastRunSkipReason 会被原样写回（"坐实"），于是十天前那次失败的
-        // 错误原文会被一次纯改间隔的保存续命，卡片上继续挂着早已不成立的故障。
-        // 现在：配置落盘前清空上一轮结论 —— 配置变更 ≠ 本轮结论。
-        // issue #105 建议 4：勾选开关是「用户刚刚要求它开始工作」，不该只重排定时器、让卡片
-        // 继续显示上一轮（甚至是十天前）的结论。若距上次运行已超过启动阈值，立刻跑一轮。
-        const runNow = shouldRunOnEnable({ enabled: wasEnabled }, cfg)
-        await writeAutosyncConfig(syncDir, channel, clearLastRunResult(cfg))
-        if (scheduler) {
-          scheduler.reload().catch(() => { /* 尽力而为 */ })
-          // 不 await：POST 是配置保存，不能让页面等一次网络同步；结果由调度器自己写进
-          // sync-autosync.json / sync-history.json。并发由 runOnce 的 running 与 runs 全局防重
-          // 挡住（在跑时返回 skipped 而不是排队），所以这里不需要额外门控。
-          if (runNow) void scheduler.runOnce(channel, { reason: 'enable-toggle' }).catch(() => { /* 结果已落状态 */ })
-        }
-        writeJson(res, 200, await buildAutosyncStatus(syncDir, channel))
-      } catch (error) {
-        writeSyncRouteError(res, error)
-      }
-    }),
-    // ------------------------------------------------------ sync/autosync/run
-    // 「立即跑一轮自动同步」= unlanded（未落地）分区 / 失败分区的**唯一正确重试入口**。
-    //
-    // 与手动一键同步（runSyncSmart → applyItems）的分工：手动路径要人工逐项确认、只对那一份子计划
-    // 生效，整体回滚由确认屏的开关决定（缺省仍开）；这条是**无人值守**的补跑入口 —— 关掉回滚后
-    // 部分落地的分区、以及 unlanded（未落地）分区，靠它按通道配置补齐，不需要人再走一遍确认。
-    //
-    // 语义与定时轮**完全同一份**：同一个 scheduler.runOnce（同一把 running 门、同一份按通道配置、
-    // 同一个 rollbackOnError 读取点），只把 reason 换成 'unlanded-retry' —— 排障时能从日志区分
-    // 「定时兜底」与「用户点重试」。runOnce 自己把结论写进 sync-autosync.json / sync-history.json，
-    // 本 POST 不额外写盘。
-    //
-    // **这一轮可能耗时数十秒**（网络 + 三方合并 + 写盘），客户端必须用长超时，绝不能套 8 s 的
-    // 快速失败档（那只适用于只读状态查询）；客户端上限 300 s 覆盖 runOnce 的 pendingTriggers 补跑链。
-    //
-    // **为什么不过 withMutationGate**：本路由自己不写盘 —— 写盘全部发生在 scheduler 内部，runOnce
-    // 已用 `withMutationLock(this.mutationLock, { op:'autosync', target: channel, isBlocked: this.isBlocked })`
-    // 持 GLOBAL 锁（isBlocked 接 host.safeModeIsBlocked()：SAFE MODE 生效时回 skipped 并照常写历史），
-    // 且 this.running 时直接返回 skipped/running。再套一层 gate 只会在「gate 挡住但定时轮照跑」处
-    // 制造错位；journal 不覆盖同样属设计（定时轮也不 journal）。
-    // 与那些**自己写盘**的写路由分工不同：push（:484）/ apply-items（:1021）/ rollback（:1365）/
-    // apply-merge（:1416）必须过 gate，因为它们各自持有写盘逻辑。
-    endpoint({ path: '/api/dsh-config-manager/sync/autosync/run', methods: ['POST'] }, async (req, res) => {
-      try {
-        const body = await requireJsonObject(req)
-        // 与 POST /sync/autosync **逐字同口径**：body.transport 指定通道；未识别值（缺省 / 非法字符串 /
-        // null / 数字）一律按 git 处理 —— 改回 400 会让两条相邻路由出现两套 transport 语义，
-        // 而唯一调用方是本站 UI，只会发合法通道；排障脚本发垃圾值的收益不为负。
-        const channel: SyncTransportType = parseSyncChannel(body['transport']) ?? 'git'
-        // 没有调度器（老宿主 / 独立 CLI / 调度未装配）⇒ 明说不可用。绝不静默 200：
-        // 前端会把 200 当「跑过一轮」，而未落地分区一条都没动 —— 这是最难查的那种假成功。
-        if (!scheduler) {
-          writeJsonError(res, 503, 'autosync scheduler is not available', 'autosync-unavailable')
-          return
-        }
-        // 通道被关 / 已有轮在跑都由 runOnce 自己回 skipped（skipReason = 'disabled' / 'running'）：
-        // 那是**合法结论**，照 200 回传，前端据此说清「未开启」「已在跑」，不必猜。
-        const result = await scheduler.runOnce(channel, { reason: 'unlanded-retry' })
-        writeJson(res, 200, result)
-      } catch (error) {
-        writeSyncRouteError(res, error)
-      }
-    }),
     // ------------------------------------------------------ sync/selection
     // m-sync-selection：保存同步分区选择（按通道：git/webdav 各自的模式 + 勾选分区）。
     // 持久化到 sync-selection.json；自动同步调度器与手动 push 共用（makeSyncEngine 注入）。
     // sections 元素必须是可同步（portable）分区 id；mode 非法 → 回退 default。
-    endpoint({ path: '/api/dsh-config-manager/sync/selection', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/selection', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         // issue #152 / ADV-4：两个插件开关只接受 boolean。非 boolean（"false"/null/0/{}/"yes"/[] …）⇒ 400，
@@ -1434,14 +1262,6 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
           deletePlugins: deletePlugins.value,
           installPlugins: installPlugins.value,
         }
-        // 首启播种（D1）：勾选 pluginData / pluginAssets 且从未播种过时，从定时备份复制一次
-        const seedData = next.sections.includes('pluginData') && next.pluginDataInclude === undefined
-        const seedAssets = next.sections.includes('pluginAssets') && next.pluginAssetsInclude === undefined
-        if (seedData || seedAssets) {
-          const backup = await readBackupSchedule(syncRootDir).catch(() => undefined)
-          if (seedData) next = seedPluginDataIncludeFromBackup(next, backup?.includeItems?.pluginData)
-          if (seedAssets) next = seedPluginAssetsIncludeFromBackup(next, backup?.includeItems?.pluginAssets)
-        }
         // 加密/解密密码持久化（用户要求：勾选即记住，取消勾选或主动删除才清）。
         // 值只写进 DSH credentials（绝不进 sync-selection.json / 日志 / 响应）；
         // 清空优先于写入，避免「同一次请求既清又写」产生歧义。
@@ -1483,7 +1303,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     }),
     // ------------------------------------------------------ sync/rollback
     // P2：UI 一键回滚入口（按 apply 返回的 restoreId 调用 backup→rollback）。
-    endpoint({ path: '/api/dsh-config-manager/sync/rollback', methods: ['POST'] }, withMutationGate('sync-rollback', async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/rollback', methods: ['POST'] }, withMutationGate('sync-rollback', async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const restoreId = typeof body['restoreId'] === 'string' ? body['restoreId'] : ''
@@ -1514,7 +1334,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // T-ui-merge：远程合并**只读**预览（三方合并 + 冲突清单 + 摘要）。
     // 零写入 ⇒ 不过 mutation gate、也不登记同步会话（临时 ZIP 由引擎内部用完即清）；
     // 解密密码只走内存，响应体不含任何凭据值。
-    endpoint({ path: '/api/dsh-config-manager/sync/merge-preview', methods: ['POST'] }, async (req, res) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/merge-preview', methods: ['POST'] }, async (req, res) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)
@@ -1534,7 +1354,7 @@ export function syncRoutes(env: RoutesEnv): WebRoute[] {
     // T-ui-merge：按**分区级**裁决执行合并（写动作 ⇒ mutation gate 'sync-merge-apply'）。
     // 响应直接透传引擎报告（字段与 /sync/apply-items 同风格）：其中 pendingConflicts =
     // 执行后仍待裁决的分区 —— skip 不推进同步基线，界面必须如实说明「下次同步仍会出现」。
-    endpoint({ path: '/api/dsh-config-manager/sync/apply-merge', methods: ['POST'] }, withMutationGate('sync-merge-apply', async (req, res, _lockCtx, journalCtx) => {
+    endpoint({ path: '/api/dsh-sync-lite/sync/apply-merge', methods: ['POST'] }, withMutationGate('sync-merge-apply', async (req, res, _lockCtx, journalCtx) => {
       const body = await requireJsonObject(req)
       try {
         const syncCfg = await prepareSync(body)

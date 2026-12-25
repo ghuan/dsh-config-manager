@@ -1,8 +1,8 @@
 /**
  * Host 端 run 注册表（m1）：记录导出/导入任务的运行状态与真实进度。
  *
- * 浏览器侧通过 `/api/dsh-config-manager/progress?runId=…` 与
- * `/api/dsh-config-manager/runs` 轮询/恢复进度（m2 store 刷新恢复、m3 进度 UI
+ * 浏览器侧通过 `/api/dsh-sync-lite/progress?runId=…` 与
+ * `/api/dsh-sync-lite/runs` 轮询/恢复进度（m2 store 刷新恢复、m3 进度 UI
  * 消费）；本模块是 Host 侧的单一事实源，不依赖任何 DSH 运行时服务。
  *
  * 安全纪律：

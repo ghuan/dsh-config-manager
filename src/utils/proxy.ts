@@ -13,7 +13,7 @@
  *  - 命中 `NO_PROXY` 或未配置代理 → 完全直连，行为与未启用前一致。
  *
  * 与全局开关的分工：插件侧默认直连（不改变现状）；仅当检测到代理环境变量时才启用代理路由。
- * 如需在已配置代理的环境下刻意直连，设置 `DSH_CONFIG_MANAGER_PROXY=off`。
+ * 如需在已配置代理的环境下刻意直连，设置 `DSH_SYNC_LITE_PROXY=off`。
  *
  * 安​全：代理 URL 的 userinfo（账号/密码）只用于 `Proxy-Authorization` 头，绝不进日志；
  * `describeProxy()` 输出的代理描述已剥离凭据；跨源重定向剥离 `authorization`（GitHub token
@@ -35,7 +35,7 @@ export interface ProxyEnv {
   noProxy: string | null
 }
 
-/** 环境变量开关：`DSH_CONFIG_MANAGER_PROXY=off|none|0` 时即使配了代理也强制直连（调试/特殊情况）。 */
+/** 环境变量开关：`DSH_SYNC_LITE_PROXY=off|none|0` 时即使配了代理也强制直连（调试/特殊情况）。 */
 const PROXY_OFF_VALUES = new Set(['off', 'none', '0', 'false', 'disable', 'disabled'])
 
 /** 隧道建立与单次请求的默认上限（避免代理不可达时无限挂起）。 */
@@ -66,7 +66,7 @@ function firstNonEmpty(...values: (string | undefined)[]): string | null {
 
 /** 读代理环境变量（纯函数，便于测试注​入任意 env） */
 export function readProxyEnv(env: Record<string, string | undefined> = process.env): ProxyEnv {
-  const off = firstNonEmpty(env['DSH_CONFIG_MANAGER_PROXY'])
+  const off = firstNonEmpty(env['DSH_SYNC_LITE_PROXY'])
   if (off !== null && PROXY_OFF_VALUES.has(off.toLowerCase())) {
     return { httpProxy: null, httpsProxy: null, noProxy: null }
   }

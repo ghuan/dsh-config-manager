@@ -1479,7 +1479,7 @@ export interface Snapshot {
   /**
    * 拍这份快照时**所属档案名**（originProfile；可选）。
    *
-   * 为什么需要：插件数据目录 `$DSH_HOME/dsh-config-manager` 被所有 DSH profile 共用，
+   * 为什么需要：插件数据目录 `$DSH_HOME/dsh-sync-lite` 被所有 DSH profile 共用，
    * 快照库会混进 web / desktop / Test1 等多个档案的条目 —— 不记来源就分不清哪条属于谁。
    * 三条硬边界（与 dshVersion 同口径）：
    *  ① **必须可选**：旧快照没有这个字段是常态，旧快照的列表与恢复路径一字不变；

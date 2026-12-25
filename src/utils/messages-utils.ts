@@ -102,10 +102,10 @@ export const zh = {
   'utils.envLock.block.unavailable': '操作暂时无法执行，请稍后重试；若持续失败请查看日志。',
   'utils.envLock.block.stale': '检测到上次异常退出残留的配置锁（其持有进程已不存在），操作已被阻止。'
     + '该锁不会自动清除，重试或重启 DSH 均无效：请在「事故恢复」中点击「回收残留锁」，'
-    + '或运行 dsh-config-manager recover-stale-lock 回收后再重试。',
+    + '或运行 dsh-sync-lite recover-stale-lock 回收后再重试。',
   'utils.envLock.block.staleDegraded': '检测到残留的配置锁：其记录中的进程仍在运行，但心跳已长期停止，说明上次释放没有完成。'
     + '操作已被阻止，重试或重启 DSH 都不会自愈：请在「事故恢复」中点击「回收残留锁」，'
-    + '或运行 dsh-config-manager recover-stale-lock 回收后再重试。',
+    + '或运行 dsh-sync-lite recover-stale-lock 回收后再重试。',
   'utils.envLock.brief.locked': '环境锁被另一项任务占用',
   'utils.envLock.brief.blocked': '配置修改已被保护，需先处理恢复事项',
   'utils.envLock.brief.unavailable': '环境锁暂时不可用',
@@ -215,10 +215,10 @@ export const en: Record<keyof typeof zh, string> = {
   'utils.envLock.block.unavailable': 'The operation cannot run right now, please retry later; if it keeps failing, check the logs.',
   'utils.envLock.block.stale': 'A configuration lock left behind by a previous abnormal exit was detected (its owning process no longer exists), so the operation was blocked.'
     + 'This lock will not clear itself — retrying or restarting DSH will not help: click "Reclaim stale lock" under "Incident recovery",'
-    + 'or run dsh-config-manager recover-stale-lock and then retry.',
+    + 'or run dsh-sync-lite recover-stale-lock and then retry.',
   'utils.envLock.block.staleDegraded': 'A leftover configuration lock was detected: its recorded process is still running, but its heartbeat stopped long ago, so the last release never finished.'
     + 'The operation was blocked, and retrying or restarting DSH will not clear it: click "Reclaim stale lock" under "Incident recovery",'
-    + 'or run dsh-config-manager recover-stale-lock and then retry.',
+    + 'or run dsh-sync-lite recover-stale-lock and then retry.',
   'utils.envLock.brief.locked': 'Environment lock held by another task',
   'utils.envLock.brief.blocked': 'Configuration changes are protected; resolve recovery items first',
   'utils.envLock.brief.unavailable': 'Environment lock temporarily unavailable',

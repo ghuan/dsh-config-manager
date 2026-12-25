@@ -40,7 +40,7 @@ import { engineMsg } from './messages-core.ts';
 /* ---------------------------------------------------------------- 常量 */
 
 /** 默认备份目录（相对 homeDir 的 posix 路径；backupDir 缺省时使用） */
-const DEFAULT_BACKUP_DIR_REL = 'dsh-config-manager/transactions/rescue-backups';
+const DEFAULT_BACKUP_DIR_REL = 'dsh-sync-lite/transactions/rescue-backups';
 
 /** 状态文件名（位于 backupDir 下，唯一事实源；缺失/损坏即视为未激活） */
 const STATE_FILE = 'state.json';
@@ -120,7 +120,7 @@ function absFromRel(homeDir: string, relPosix: string): string {
   return path.join(homeDir, ...relPosix.split('/'));
 }
 
-/** 默认备份目录：<homeDir>/dsh-config-manager/transactions/rescue-backups */
+/** 默认备份目录：<homeDir>/dsh-sync-lite/transactions/rescue-backups */
 function defaultBackupDir(homeDir: string): string {
   return path.join(homeDir, ...DEFAULT_BACKUP_DIR_REL.split('/'));
 }
@@ -414,7 +414,7 @@ export interface RescueSelfMount {
 
 /** 救援模式 profile patch 的头注释（说明本文件被谁接管、bundle 层的实际状态）。 */
 const RESCUE_PATCH_HEADER_LINES = [
-  '# dsh-config-manager RESCUE MODE',
+  '# dsh-sync-lite RESCUE MODE',
   engineMsg('core.bootRescue.patchTakenOver'),
 ];
 
@@ -470,7 +470,7 @@ export interface RescueEnterOptions {
   disableUserBundles?: boolean;
   /** disableUserBundles=true 时的保留前缀（缺省 RESCUE_KEEP_BUNDLE_PREFIXES） */
   keepBundlePrefixes?: readonly string[];
-  /** 备份目录（缺省 <homeDir>/dsh-config-manager/transactions/rescue-backups） */
+  /** 备份目录（缺省 <homeDir>/dsh-sync-lite/transactions/rescue-backups） */
   backupDir?: string;
   now?: () => Date;
 }

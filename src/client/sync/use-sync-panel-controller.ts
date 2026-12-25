@@ -8,13 +8,10 @@ import { copyTextToClipboard } from '../common/infra/clipboard.ts'
 import { sectionLabeler } from '../common/data/section-labels.ts'
 import { runStore, toSyncStoreSlice, type SyncConfirmDecisions, type SyncStoreSlice } from '../run-store.ts'
 import type {
-  AutosyncAutoApplyTier, AutosyncConflictPolicy, AutosyncInterval, AutosyncStatusResponse, SyncApi,
+  SyncApi,
   SyncPushPayload, SyncPushPreviewView, SyncStartResponse, SyncStatusResponse,
 } from './sync-api.ts'
-import { isWorkdirBusyError, unlandedRoundsOf } from './sync-api.ts'
-import { describeSyncV2Run, runV2SyncAndClassify, type SyncV2RunCall, unavailableReasonText } from './sync-entry.ts'
-import { buildPluginKeptView, type PluginKeptView } from '../../ui/plugin/kept-view.ts'
-import { skipReasonKey } from './history-model.ts'
+import { isWorkdirBusyError } from './sync-api.ts'
 import { consumeMergeDecision } from './merge-request.ts'
 import { reportPreviewFailure } from './preview-failure.ts'
 import { savedConfigState } from './config-save-state.ts'
@@ -23,8 +20,7 @@ import { clearedChannelFormFields, shouldDiscardSaveResult } from './config-clea
 import {
   channelMapOf, channelStateMap, computeGithubLoginView, defaultChannelSyncState,
   githubPollMessage, isClientChannel, pushDoneToastKey, pushReportView, readStoredChannel, sectionCountsOf,
-  initialSyncSections, normalizeSessionsLimit, syncSectionOptions, writeStoredChannel, SYNC_CHANNEL_ORDER,
-  failureDetailSuffix, isAutosyncUnavailable,
+  initialSyncSections, normalizeSessionsLimit, syncSectionOptions, writeStoredChannel,
 } from './sync-view.ts'
 import type {
   ChannelSyncState, GithubLoginPhase, SyncChannel, SyncSectionOption,
@@ -40,12 +36,7 @@ import {
 import type { CloudFormIssue, SaveQueueState, SyncChannelSkeletonPlan, SyncFormSnapshot } from '../../ui/sync-settings-view.ts'
 import type { SelectionSection } from '../../ui/selection-model.ts'
 import type { ExportPreviewResponse } from '../api.ts'
-import { useSyncPageTopState } from './use-sync-diff.ts'
-import { v2PushPreviewFromDiff } from '../../ui/sync-overview.ts'
-import { useSyncV2LiveProgress } from './use-sync-progress.ts'
 import type { SyncActivityPhase } from './SyncActivityBar.tsx'
-import { evaluateBaselineStaleness } from '../../sync/baseline/staleness.ts'
-import type { BaselineStaleNotice } from './SyncChannelCard.tsx'
 
 /** P0-②：push 前预览弹窗的视图数据（持久化切片；非敏感，刷新后可恢复确认态） */
 export interface PushPreviewSlice {
@@ -106,8 +97,6 @@ export interface SyncUiState {
   savingConfig: boolean
   busy: 'sync' | 'push' | 'pull' | 'rollback' | 'retry' | null
   pushReport: SyncPushReport | null
-  /** issue 176：Sync v2 同步/推送本轮「保留的插件（N）+ 原因」；空清单为 null（整节不渲染）。 */
-  v2PluginKept: PluginKeptView | null
   pushSectionCounts: Record<string, number>
   pushPreview: PushPreviewSlice
   pullReport: SyncPullReport | null
@@ -163,7 +152,6 @@ const initial: SyncUiState = {
   savingConfig: false,
   busy: null,
   pushReport: null,
-  v2PluginKept: null,
   pushSectionCounts: {},
   pullReport: null,
   pushPreview: { preview: null, open: false },
@@ -199,7 +187,6 @@ function initFromStore(): SyncUiState {
     busy: s.busy,
     savingConfig: s.savingConfig,
     pushReport: s.pushReport,
-    v2PluginKept: null,
     pushPreview: s.pushPreview ?? { preview: null, open: false },
     confirmSession: s.confirmSession,
     confirmDecisions: s.confirmDecisions,
@@ -210,43 +197,53 @@ function initFromStore(): SyncUiState {
   }
 }
 
-import { formOfSyncUiState } from './namespace/sync-form-snapshot.ts'
-export { formOfSyncUiState } from './namespace/sync-form-snapshot.ts'
+/** 表单快照所需的控制器状态子集（结构类型；不反向 import 组件层，避免循环依赖）。 */
+interface SyncFormStateLike {
+  channel: SyncChannel
+  repoUrl: string
+  gitSubdir: string
+  gitBranch: string
+  token: string
+  webdavUrl: string
+  webdavUsername: string
+  webdavPassword: string
+  s3Provider: string
+  s3Endpoint: string
+  s3Region: string
+  s3Bucket: string
+  s3Prefix: string
+  s3AccessKeyId: string
+  s3PathStyle: boolean
+  s3Secret: string
+  gistId: string
+  gistApiBaseUrl: string
+  gistFilePrefix: string
+  gistToken: string
+}
 
-/**
- * issue 178：把判定层的结论翻成卡片要的两行文案（`src/sync/baseline/staleness.ts` 只给事实）。
- *
- * 数据只走真实链路：`autosync.unlandedSections` / `unlandedRounds` 由宿主读 `sync-state.json`
- * 回传（`route-support.ts` 的 `readUnlandedLedger` 在同一份快照里一起取）。轮数经 `unlandedRoundsOf`
- * 还原成逐轮观测（count=c ⇒ 出现在最后 c 轮）；本函数**不**自己数轮、不补字段、不复制阈值。
- *
- * 三条纪律（与判定层同一口径）：
- *  1. `stale !== true` ⇒ `undefined`：未知与新鲜都不出提示 —— 绝不把「说不准」画成「正常」；
- *  2. 文案一律取字典键（`channel.baselineStale*`），分区名走 `sectionName`，不渲染裸 `SectionId`；
- *  3. 列表分隔符取 `common.listSeparator`，与「未落地分区」那条既有文案同一套标点。
- */
-export function baselineStaleNoticeOf(
-  auto: AutosyncStatusResponse | null | undefined,
-  t: TranslateNS<'config-manager-sync'>,
-  sectionName: (id: SectionId) => string,
-): BaselineStaleNotice | undefined {
-  if (auto === undefined || auto === null) return undefined
-  const verdict = evaluateBaselineStaleness({
-    state: { unlandedSections: auto.unlandedSections },
-    // issue 178：轮数缺席 ⇒ undefined ⇒ 判定层落 unknown ⇒ 不出提示（绝不回落成「干净」）
-    rounds: unlandedRoundsOf(auto.unlandedRounds, auto.unlandedSections),
-  })
-  if (verdict.stale !== true) return undefined
+/** 同步面板状态 → 表单快照（`SyncFormSnapshot`；纯数据装配，新增表单字段只改这一处）。 */
+export function formOfSyncUiState(s: SyncFormStateLike): SyncFormSnapshot {
   return {
-    message: t('channel.baselineStale', { n: String(verdict.sections.length) }),
-    detail: t('channel.baselineStaleDetail', {
-      sections: verdict.sections
-        .map((section) => t('channel.baselineStaleItem', {
-          section: sectionName(section.id),
-          rounds: String(section.rounds),
-        }))
-        .join(t('common.listSeparator')),
-    }),
+    channel: s.channel,
+    repoUrl: s.repoUrl,
+    gitSubdir: s.gitSubdir,
+    gitBranch: s.gitBranch,
+    token: s.token,
+    webdavUrl: s.webdavUrl,
+    webdavUsername: s.webdavUsername,
+    webdavPassword: s.webdavPassword,
+    s3Provider: s.s3Provider,
+    s3Endpoint: s.s3Endpoint,
+    s3Region: s.s3Region,
+    s3Bucket: s.s3Bucket,
+    s3Prefix: s.s3Prefix,
+    s3AccessKeyId: s.s3AccessKeyId,
+    s3PathStyle: s.s3PathStyle,
+    s3Secret: s.s3Secret,
+    gistId: s.gistId,
+    gistApiBaseUrl: s.gistApiBaseUrl,
+    gistFilePrefix: s.gistFilePrefix,
+    gistToken: s.gistToken,
   }
 }
 
@@ -262,8 +259,6 @@ export function useSyncPanelController(
   const mountedRef = useRef(true)
   const [channelOpen, setChannelOpen] = useState(false)
   const [saveTick, setSaveTick] = useState(0)
-  /** 成功推送/拉取/迁移后的显式 namespace 刷新 token（数据位置卡据此重读，不依赖 refreshSignal 上升沿） */
-  const [namespaceTick, setNamespaceTick] = useState(0)
   const [clearTarget, setClearTarget] = useState<SyncChannel | null>(null)
   const [syncPhase, setSyncPhase] = useState<SyncActivityPhase | null>(null)
   const [forcePush, setForcePush] = useState(false)
@@ -336,18 +331,6 @@ export function useSyncPanelController(
     runStore.patchSyncPasswords({ token: next.token, webdavPassword: next.webdavPassword })
   }
   const patch = (p: Partial<SyncUiState>): void => commit({ ...stateRef.current, ...p })
-  /** issue 176：把 v2 一轮报告里的保留项/待确认项投影成「保留的插件」展示模型（空清单 = null）。 */
-  const applyV2PluginKept = (call: SyncV2RunCall): void => {
-    const view = buildPluginKeptView(
-      {
-        ...(call.pluginRemovalSkipped === undefined ? {} : { kept: call.pluginRemovalSkipped }),
-        ...(call.pluginRemovalConflicts === undefined ? {} : { conflicts: call.pluginRemovalConflicts }),
-      },
-      (key, params) => t(key as Parameters<typeof t>[0], params),
-    )
-    patch({ v2PluginKept: view.isEmpty ? null : view })
-  }
-  const dismissV2PluginKept = (): void => { patch({ v2PluginKept: null }) }
   const patchChannelState = (ch: SyncChannel, p: Partial<ChannelSyncState>): void => commit({
     ...stateRef.current,
     byChannel: {
@@ -425,9 +408,6 @@ export function useSyncPanelController(
         byChannel: channelMapOf((ch) => ({ ...stateRef.current.byChannel[ch], ...backfill(ch) })),
         ...formPatchFromStatus(info, dirtyRef.current),
       })
-      if (autoByCh === undefined) {
-        void loadAutosync()
-      }
       void validateGithub()
       // 摘要已落地 → 后台补工作副本三项（不阻塞首屏，也不再单独接线：挂载 / 页头刷新 /
       // 重建工作副本后都会走这里）。非 git 通道 / 未配置时该方法自己短路。
@@ -475,23 +455,6 @@ export function useSyncPanelController(
     }
   }
 
-  const loadAutosync = async (): Promise<void> => {
-    try {
-      const all = await api.autosyncStatusAll()
-      for (const ch of SYNC_CHANNEL_ORDER) {
-        const st = all[ch]
-        if (st !== undefined) {
-          patchChannelState(ch, {
-            autosync: st, autosyncEnabled: st.enabled, autosyncInterval: st.interval,
-            autosyncRealtime: st.realtime ?? true,
-          })
-        }
-      }
-    } catch (err) {
-      toast.error(t('toast.autosyncLoadFailed') + t('common.labelSeparator') + redact(err instanceof Error ? err.message : String(err)))
-    }
-  }
-
   const announceUnreadable = (unreadable: { file: string; reason: string }[] | undefined): void => {
     if (unreadable !== undefined && unreadable.length > 0) {
       toast.error(t('toast.snapshotsUnreadable', { n: String(unreadable.length) }))
@@ -513,25 +476,9 @@ export function useSyncPanelController(
         ? { ...formOfSyncUiState(s), channel: 'webdav', webdavUrl: urlOverride }
         : { ...formOfSyncUiState(s), channel: ch }
       if (!channelRemoteReady(form)) return
-      // D7-B：首开/切通道只读本地时间线；只有手动刷新（announce=true）才联网 fetch 远端。
-      const v2VersionsPromise = ch !== 'gist' && typeof api.v2Versions === 'function'
-        ? api.v2Versions({ fetch: announce }).catch(() => null)
-        : Promise.resolve(null)
-      const [v2Res, v1Result] = await Promise.all([
-        v2VersionsPromise,
-        api.snapshotsList(buildSyncChannelBody(form))
-          .then((value) => ({ ok: true as const, value }))
-          .catch((error: unknown) => ({ ok: false as const, error })),
-      ])
-      const v2List = v2Res !== null && v2Res.available && Array.isArray(v2Res.data.versions)
-        ? v2Res.data.versions
-        : []
-      if (!v1Result.ok && v2List.length === 0) throw v1Result.error
-      const v1List = v1Result.ok ? v1Result.value.snapshots : []
-      const seenIds = new Set(v2List.map((item) => item.id))
-      const merged = [...v2List, ...v1List.filter((item) => !seenIds.has(item.id))]
-      const unreadable = v1Result.ok ? (v1Result.value.unreadable ?? []) : []
-      patchChannelState(ch, { snapshots: merged, v2Snapshots: v2List, unreadableSnapshots: unreadable })
+      const result = await api.snapshotsList(buildSyncChannelBody(form))
+      const unreadable = result.unreadable ?? []
+      patchChannelState(ch, { snapshots: result.snapshots, unreadableSnapshots: unreadable })
       announceUnreadable(unreadable)
       if (announce) toast.ok(t('toast.snapshotsRefreshed'))
     } catch (err) {
@@ -539,22 +486,6 @@ export function useSyncPanelController(
     } finally {
       loadingSnapshotsRef.current[ch] = false
       patchChannelState(ch, { loadingSnapshots: false })
-    }
-  }
-
-  /**
-   * 「从某一版恢复对象」打开前的专用加载：只读 Sync v2 时间线，不请求 v1 快照列表。
-   * 首开不联网（fetch:false）；失败保留上一份列表（不伪造空列表）。
-   */
-  const loadRestoreVersions = async (channelOverride?: SyncChannel): Promise<void> => {
-    const ch = channelOverride ?? stateRef.current.channel
-    if (ch === 'gist' || typeof api.v2Versions !== 'function') {
-      patchChannelState(ch, { v2Snapshots: [] })
-      return
-    }
-    const res = await api.v2Versions({ fetch: false }).catch(() => null)
-    if (res !== null && res.available && Array.isArray(res.data.versions)) {
-      patchChannelState(ch, { v2Snapshots: res.data.versions })
     }
   }
 
@@ -803,30 +734,7 @@ export function useSyncPanelController(
     setSyncPhase('preview')
     try {
       await persistEncryptPassword(ch)
-      // Phase 1：非 Gist 通道默认直走 Sync v2 差异预览，与顶部「同步概览」完全同源；
-      // Gist 不支持 v2 对象观测，保留 v1 预览作为过渡。
-      if (ch !== 'gist') {
-        const chCurrent = stateRef.current.byChannel[ch]
-        const diffRes = await api.previewDiff()
-        if (diffRes.stage === 'answer' && diffRes.answer.available) {
-          const preview = v2PushPreviewFromDiff(diffRes.answer.data, chCurrent.syncSections, {
-            encrypted: chCurrent.encrypt,
-            includeSecrets: chCurrent.includeSecrets,
-          })
-          patch({ busy: null, pushPreview: { preview, open: true } })
-          return
-        }
-        const detail = diffRes.stage === 'request-failed'
-          ? diffRes.detail
-          : diffRes.stage === 'shape-mismatch'
-            ? `HTTP ${String(diffRes.status)}`
-            : !diffRes.answer.available
-              ? unavailableReasonText(diffRes.answer.reason, diffRes.answer.detail, t)
-              : ''
-        patch({ busy: null })
-        toast.error(t('toast.pushPreviewFailed') + t('common.labelSeparator') + redact(detail))
-        return
-      }
+      // v1 推送前只读预览（body.preview=true 触发；零写入远端）。
       const preview = await api.pushPreview(buildPushPayload(ch))
       patch({ busy: null, pushPreview: { preview, open: true } })
     } catch (err) {
@@ -838,8 +746,7 @@ export function useSyncPanelController(
   }
 
   const runPush = async (): Promise<void> => {
-    // 重入守卫：确认按钮在弹窗收起前可能被连点，第二次进入必须直接忽略，
-    // 否则两次并发 /sync/v2/run 必有一次撞上 host-run 的 busy 并弹出「已有一轮在跑」。
+    // 重入守卫：确认按钮在弹窗收起前可能被连点，第二次进入必须直接忽略（防并发推送）。
     if (stateRef.current.busy !== null) return
     const ch = stateRef.current.channel
     const pushSectionCounts = sectionCountsOf(stateRef.current.pushPreview.preview?.sections)
@@ -847,37 +754,6 @@ export function useSyncPanelController(
     setSyncPhase('push')
     try {
       await persistEncryptPassword(ch)
-      const chCurrent = stateRef.current.byChannel[ch]
-      const sections = chCurrent.syncSections
-      // Phase 1：非 Gist 通道默认直走 Sync v2 推送（不再先跑一遍 v1 快照推送）；
-      // Gist 不支持 v2 对象观测，保留 v1 推送作为过渡。
-      if (ch !== 'gist') {
-        if (sections.length === 0) {
-          toast.error(t('mode.atLeastOne'))
-          return
-        }
-        try {
-          patch({ v2PluginKept: null })
-          const v2Call = await runV2SyncAndClassify(api, sections, { direction: 'push' })
-          applyV2PluginKept(v2Call)
-          const v2Notice = describeSyncV2Run(v2Call.summary, t)
-          if (v2Notice.tone === 'ok') {
-            patch({ token: '', webdavPassword: '' })
-            patchChannelOf(ch, { encryptPassword: '', encryptPasswordConfirm: '' })
-            toast.ok(v2Notice.text)
-          } else if (v2Notice.tone === 'info') {
-            toast.info(v2Notice.text)
-          } else {
-            toast.error(v2Notice.text)
-          }
-          await loadStatus()
-          pageTop.reload()
-          if (v2Notice.tone !== 'error') setNamespaceTick((n) => n + 1)
-        } catch (v2Err) {
-          toast.error(t('toast.syncV2Unavailable', { reason: redact(v2Err instanceof Error ? v2Err.message : String(v2Err)) }))
-        }
-        return
-      }
       const report = await api.push({ ...buildPushPayload(ch), ...(forcePush ? { force: true } : {}) })
       patch({
         pushReport: report, pushPreview: { preview: null, open: false },
@@ -887,8 +763,6 @@ export function useSyncPanelController(
         patchChannelOf(ch, { encryptPassword: '', encryptPasswordConfirm: '' })
         toast.ok(t(pushDoneToastKey(report.skipped)))
         void loadSnapshots(undefined, ch)
-        pageTop.reload()
-        setNamespaceTick((n) => n + 1)
       } else {
         toast.error(t('toast.pushFailed'))
       }
@@ -985,7 +859,6 @@ export function useSyncPanelController(
         return
       }
       patch({ busy: null, confirmSession: session, confirmDecisions: null, token: '', webdavPassword: '' })
-      runStore.patch({ task: { kind: 'sync-merge', origin: 'sync' } })
       patchChannel({ decryptPassword: '' })
       void loadSnapshots()
     } catch (err) {
@@ -997,76 +870,13 @@ export function useSyncPanelController(
   }
 
   const runSyncSmart = async (channel: SyncChannel): Promise<void> => {
-    // 重入守卫：与 runPush 同理，连点/重复触发不得再发一次 /sync/v2/run。
+    // 重入守卫：与 runPush 同理，连点/重复触发不得并发两轮一键同步。
     if (stateRef.current.busy !== null) return
     // P1-08：必须在置 busy 之前切换通道，否则 switchChannel 会因 state.busy !== null 短路失效。
     switchChannel(channel)
-    const targetChState = stateRef.current.byChannel[channel]
-    const selectedId = targetChState.selectedSnapshotId
-    // Phase 1：仅显式选了历史 v1 快照或 Gist 通道走 v1 合并；其余通道（含加密通道）默认走 Sync v2。
-    const needsV1Merge = selectedId !== '' || channel === 'gist'
-    if (needsV1Merge) {
-      await runSync(selectedId === '' ? undefined : selectedId)
-      return
-    }
-    patch({ busy: 'sync' })
-    setSyncPhase('preview')
-    try {
-      await dispatchSmartSync(channel)
-    } finally {
-      setSyncPhase(null)
-      patch({ busy: null })
-    }
-  }
-
-  const retryUnlanded = async (channel: SyncChannel): Promise<void> => {
-    switchChannel(channel)
-    patch({ busy: 'retry' })
-    setSyncPhase('retry')
-    try {
-      const res = await api.autosyncRun(channel)
-      if (res.status === 'failed' || res.status === 'partial') toast.error(t(res.status === 'partial' ? 'channel.autosyncPartial' : 'channel.autosyncFailed') + failureDetailSuffix(res.error, t('common.labelSeparator')))
-      if (res.status === 'skipped') toast.info(t(skipReasonKey(res.skipReason) ?? 'history.autosyncReasonUnknown'))
-      await loadStatus()
-    } catch (err) {
-      const missing = isAutosyncUnavailable(err)
-      toast.error(t(missing ? 'toast.autosyncRunUnavailable' : 'toast.autosyncRunFailed') + failureDetailSuffix(missing ? '' : err, t('common.labelSeparator')))
-    } finally {
-      setSyncPhase(null)
-      patch({ busy: null })
-    }
-  }
-
-  const dispatchSmartSync = async (channel: SyncChannel): Promise<void> => {
-    const staleConfirm = stateRef.current.confirmSession
-    if (staleConfirm !== null) {
-      try { await api.cancel(staleConfirm.syncSessionId) } catch { /* 尽力清理 */ }
-      patch({ confirmSession: null, confirmDecisions: null })
-    }
-    const sections = stateRef.current.byChannel[channel].syncSections
-    if (sections.length === 0) { toast.error(t('mode.atLeastOne')); return }
-    setSyncPhase('sync')
-    try {
-      await persistDecryptPassword(channel)
-      patch({ v2PluginKept: null })
-      const call = await runV2SyncAndClassify(api, sections, { direction: 'pull' })
-      applyV2PluginKept(call)
-      // 方案 A 平滑兼容：远端尚无 v2 清单时，自动回退到 v1 合并确认向导（有旧 v1 快照可直接拉回本机，纯空仓则引导先推送）
-      if (call.summary.kind === 'remote-missing') {
-        setSyncPhase(null)
-        await runSync()
-        return
-      }
-      const notice = describeSyncV2Run(call.summary, t)
-      if (notice.tone === 'ok') toast.ok(notice.text)
-      else if (notice.tone === 'info') toast.info(notice.text)
-      else toast.error(notice.text)
-      await loadStatus()
-      pageTop.reload()
-      if (notice.tone !== 'error') setNamespaceTick((n) => n + 1)
-    } catch (err) {
-      toast.error(t('toast.syncV2Unavailable', { reason: redact(err instanceof Error ? err.message : String(err)) }))
-    }
+    // v1 合并路径：/sync/sync 拉取 → 差异确认会话（显式选了历史快照就拉那一份）。
+    const selectedId = stateRef.current.byChannel[channel].selectedSnapshotId
+    await runSync(selectedId === '' ? undefined : selectedId)
   }
 
   const switchChannel = (ch: SyncChannel): void => {
@@ -1078,55 +888,6 @@ export function useSyncPanelController(
     void loadSnapshots(undefined, ch)
   }
 
-  const toggleAutosync = async (channel: SyncChannel, enabled: boolean): Promise<void> => {
-    patchChannelOf(channel, { autosyncEnabled: enabled })
-    try {
-      const updated = await api.autosyncUpdate({ transport: channel, enabled, interval: channelStateOf(channel).autosyncInterval })
-      patchChannelOf(channel, { autosync: updated, autosyncEnabled: updated.enabled, autosyncInterval: updated.interval })
-      toast.ok(t('toast.autosyncUpdated'))
-    } catch (err) {
-      toast.error(t('toast.autosyncUpdateFailed') + t('common.labelSeparator') + redact(err instanceof Error ? err.message : String(err)))
-    }
-  }
-
-  const updateAutosyncInterval = async (channel: SyncChannel, interval: AutosyncInterval): Promise<void> => {
-    patchChannelOf(channel, { autosyncInterval: interval })
-    try {
-      const updated = await api.autosyncUpdate({ transport: channel, enabled: channelStateOf(channel).autosyncEnabled, interval })
-      patchChannelOf(channel, { autosync: updated, autosyncEnabled: updated.enabled, autosyncInterval: updated.interval })
-      toast.ok(t('toast.autosyncUpdated'))
-    } catch (err) {
-      toast.error(t('toast.autosyncUpdateFailed') + t('common.labelSeparator') + redact(err instanceof Error ? err.message : String(err)))
-    }
-  }
-
-  const updateAutosyncOptions = async (
-    channel: SyncChannel,
-    optionsPatch: { realtime?: boolean; autoApplyTier?: AutosyncAutoApplyTier; conflictPolicy?: AutosyncConflictPolicy; autoApplySections?: SectionId[]; rollbackOnError?: boolean },
-  ): Promise<boolean> => {
-    const cs = channelStateOf(channel)
-    if (optionsPatch.realtime !== undefined) patchChannelOf(channel, { autosyncRealtime: optionsPatch.realtime })
-    try {
-      const updated = await api.autosyncUpdate({
-        transport: channel,
-        enabled: cs.autosyncEnabled,
-        interval: cs.autosyncInterval,
-        ...optionsPatch,
-      })
-      patchChannelOf(channel, {
-        autosync: updated,
-        autosyncEnabled: updated.enabled,
-        autosyncInterval: updated.interval,
-        autosyncRealtime: updated.realtime ?? true,
-      })
-      toast.ok(t('toast.autosyncUpdated'))
-      return true
-    } catch (err) {
-      toast.error(t('toast.autosyncUpdateFailed') + t('common.labelSeparator') + redact(err instanceof Error ? err.message : String(err)))
-      return false
-    }
-  }
-
   const remoteReadyOf = (channel: SyncChannel): boolean => channelRemoteReady({ ...formOfSyncUiState(state), channel })
   const cloudIssues: CloudFormIssue[] = validateCloudForm(formOfSyncUiState(state))
   const pushView = pushReportView(state.pushReport, uiT, state.pushSectionCounts)
@@ -1136,47 +897,23 @@ export function useSyncPanelController(
   const githubBusy = isGithubFlowInFlight(state.github.phase)
 
   const [channelExpanded, setChannelExpanded] = useState<Partial<Record<SyncChannel, boolean>>>({})
-  const [diffOpen, setDiffOpen] = useState(false)
-  const [restoreOpen, setRestoreOpen] = useState(false)
   const isChannelExpanded = (c: SyncChannel): boolean => channelExpanded[c] ?? (c === state.channel)
   const toggleChannelExpanded = (c: SyncChannel): void => {
     setChannelExpanded((prev) => ({ ...prev, [c]: !(prev[c] ?? (c === state.channel)) }))
   }
   const channelContentId = (c: SyncChannel): string => 'sync-channel-' + c
-
-  const pageTop = useSyncPageTopState(api, state.statusInfo, state.channel, state.busy === 'sync', saveTick)
-  /**
-   * 取消的失败必须说出来：修前那条路径把错误静默吞了（宿主 423 把请求挡掉，界面一个字都不说），
-   * 用户看到的正是「点了取消没反应」。现在按失败细节给一条红条，并把按钮从「正在取消…」复位。
-   */
-  const liveProgress = useSyncV2LiveProgress(api, state.busy === 'sync' || state.busy === 'push', {
-    onCancelError: (err) => {
-      toast.error(t('toast.syncCancelFailed') + failureDetailSuffix(err, t('common.labelSeparator')))
-    },
-  })
   const channelSkeleton: SyncChannelSkeletonPlan | null =
     state.loading && state.statusInfo === null ? syncChannelSkeletonPlan({ form: formOfSyncUiState(state), channel: state.channel }) : null
-
-  /**
-   * issue 178：这条通道的基线过期提示（`undefined` = 未过期 / 未知，都不渲染）。
-   * 只读该通道真实回传的 autosync 状态，不碰别的通道、不自行累计轮次。
-   */
-  const baselineStaleOf = (channel: SyncChannel = state.channel): BaselineStaleNotice | undefined =>
-    baselineStaleNoticeOf(channelStateOf(channel).autosync, t, sectionName)
 
   return {
     state,
     uiT,
     sectionName,
     chState,
-    v2PluginKept: state.v2PluginKept,
-    dismissV2PluginKept,
-    baselineStaleOf,
     channelStateOf,
     patchChannelOf,
     channelOpen,
     saveTick,
-    namespaceTick,
     clearTarget,
     setClearTarget,
     syncPhase,
@@ -1192,7 +929,6 @@ export function useSyncPanelController(
     dropPendingSave,
     loadStatus,
     loadSnapshots,
-    loadRestoreVersions,
     onChannelCleared,
     runGithubStart,
     runGithubCancel,
@@ -1216,25 +952,15 @@ export function useSyncPanelController(
     clearSavedDecryptPassword,
     runSync,
     runSyncSmart,
-    retryUnlanded,
     switchChannel,
-    toggleAutosync,
-    updateAutosyncInterval,
-    updateAutosyncOptions,
     remoteReadyOf,
     cloudIssues,
     pushView,
     githubView,
     githubBusy,
-    diffOpen,
-    setDiffOpen,
-    restoreOpen,
-    setRestoreOpen,
     isChannelExpanded,
     toggleChannelExpanded,
     channelContentId,
-    pageTop,
-    liveProgress,
     channelSkeleton,
   }
 }

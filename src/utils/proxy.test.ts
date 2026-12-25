@@ -2,7 +2,7 @@
  * 插件私有出站代理测试（issue #30 ②级方案）。
  *
  * 覆盖基线：
- *  - 环境变量解析（大小写、空值、`DSH_CONFIG_MANAGER_PROXY=off` 强制直连）；
+ *  - 环境变量解析（大小写、空值、`DSH_SYNC_LITE_PROXY=off` 强制直连）；
  *  - `NO_PROXY` 匹配（`*` / 精确 / 后缀 / `:port` 限定 / 不匹配）；
  *  - 代理选择（https→HTTPS_PROXY 并可回退 HTTP_PROXY；http→HTTP_PROXY）；
  *  - **真实回环服务器**：http 目标经代理走 absolute-form；https 目标走 CONNECT 隧道
@@ -59,9 +59,9 @@ test('P1 readProxyEnv：大小写兼容、空值忽略、off 强制直连', () =
   // 强制直连开关
   for (const off of ['off', 'NONE', '0', 'false', 'disabled']) {
     assert.deepEqual(
-      readProxyEnv({ HTTPS_PROXY: 'http://p:8080', DSH_CONFIG_MANAGER_PROXY: off }),
+      readProxyEnv({ HTTPS_PROXY: 'http://p:8080', DSH_SYNC_LITE_PROXY: off }),
       NO_PROXY_ENV,
-      `DSH_CONFIG_MANAGER_PROXY=${off} 应强制直连`,
+      `DSH_SYNC_LITE_PROXY=${off} 应强制直连`,
     );
   }
   assert.equal(isProxyConfigured(readProxyEnv({ HTTP_PROXY: 'http://p:1' })), true);

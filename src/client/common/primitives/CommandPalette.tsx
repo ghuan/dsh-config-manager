@@ -9,7 +9,7 @@
  * 键盘高亮复用 `ui/select-model.ts` 的 step/edge（跳过 disabled + 环绕），与 Select 同一套行为。
  *
  * 弹窗容器走 `common/Modal.tsx`（Radix Dialog）：自动获得 focus trap、Esc、遮罩点击关闭，
- * 以及 **Portal 指回 #dsh-config-manager-root** 这条硬约束（挂 document.body 会被宿主
+ * 以及 **Portal 指回 #dsh-sync-lite-root** 这条硬约束（挂 document.body 会被宿主
  * overlay(z-index:1000) 盖成隐形弹窗）。所以这里一行弹窗管道都不用自己写。
  */
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
