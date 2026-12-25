@@ -58,6 +58,7 @@ import type {
 } from '../core/types.ts'
 import type { RunKind, RunState } from '../core/run-registry.ts'
 import type { Manifest, SectionId } from '../schema/types.ts'
+import { SECTION_IDS } from '../schema/config.ts'
 import type { ConfigManagerApi } from './api.ts'
 // 推送/拉取报告与预览视图统一从 sync-api 取：预览的 remoteSnapshotCount 可缺（未知 ≠ 0，ADV2-B-2）
 import type { SyncPullReport, SyncPushPreviewView, SyncPushReport, SyncStartResponse } from './sync/sync-api.ts'
@@ -111,6 +112,35 @@ export function defaultExportSelection(): SectionId[] {
   return DEFAULT_CATEGORIES
     .filter(isQuickRecommended)
     .map((c) => c.id)
+}
+
+/** 上次导出勾选的记忆键（localStorage，跨重启；内容只有分区 id 与条目排除表，非敏感）。 */
+const EXPORT_SELECTION_STORAGE_KEY = 'dsh-sync-lite:export-selection:v1';
+
+/** 读取上次确认的导出勾选；无记录 / 形状不符 / 分区 id 全部失效 → null（回落推荐分区）。 */
+function loadPersistedExportSelection(): { selection: SectionId[]; excludedUnits: string[] } | null {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(EXPORT_SELECTION_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as { sections?: unknown; excludedUnits?: unknown };
+    if (!Array.isArray(parsed.sections) || !parsed.sections.every((s) => typeof s === 'string')) return null;
+    const excluded = Array.isArray(parsed.excludedUnits) && (parsed.excludedUnits as unknown[]).every((x) => typeof x === 'string')
+      ? parsed.excludedUnits as string[]
+      : [];
+    const known = new Set<string>(SECTION_IDS as readonly string[]);
+    const sections = (parsed.sections as string[]).filter((s) => known.has(s)) as SectionId[];
+    if (sections.length === 0) return null;
+    return { selection: sections, excludedUnits: excluded };
+  } catch {
+    return null;
+  }
+}
+
+function savePersistedExportSelection(selection: SectionId[], excludedUnits: string[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(EXPORT_SELECTION_STORAGE_KEY, JSON.stringify({ sections: selection, excludedUnits }));
+  } catch { /* 存储满 / 隐私模式：记忆失败不影响功能 */ }
 }
 
 /* ------------------------------------------------------ 同步面板切片 */
@@ -363,8 +393,9 @@ type ImportWizardStep = ImportStep
 
 function defaultExportState(): ExportLiveState {
   return {
-    selection: defaultExportSelection(),
-    excludedUnits: [],
+    // 上次确认的导出勾选（localStorage 跨重启记忆）；无记忆 → 推荐分区默认集。
+    selection: loadPersistedExportSelection()?.selection ?? defaultExportSelection(),
+    excludedUnits: loadPersistedExportSelection()?.excludedUnits ?? [],
     includeSecrets: false,
     encrypt: false,
     password: '',
@@ -838,6 +869,10 @@ export class RunStore {
     // 扩大合并范围会静默改变那些行为。
     if (patchObj.import?.progress !== undefined) this.saveSoon()
     else this.save()
+    // 导出勾选变更 → localStorage 跨重启记忆（与 sessionStorage 白名单无关，独立键）。
+    if (patchObj.export?.selection !== undefined || patchObj.export?.excludedUnits !== undefined) {
+      savePersistedExportSelection(this.state.export.selection, this.state.export.excludedUnits)
+    }
   }
 
   /** 把 ImportWizard 控制器的 snapshot() 镜像进 store（wizard 动作后调用）。 */
