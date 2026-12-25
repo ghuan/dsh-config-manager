@@ -33,7 +33,7 @@ export interface SectionCompositionItem {
 export interface SectionCompositionProps {
   /** 分区构成条目（来自 export-preview 只读预览；顺序原样渲染） */
   sections: SectionCompositionItem[]
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   /**
    * 分区显示名（SectionId → 文案）。缺省原样显示 id —— 只有「id 本身就是给开发者看的」
    * 场合才允许省略；用户可见场合一律传 `sectionLabeler(t)`（见 common/section-labels.ts，UI-08）。

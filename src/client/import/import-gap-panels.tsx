@@ -32,7 +32,7 @@ import css from '../config-manager.module.css'
  */
 export function ReadOnlyPlanCard({ plan, t }: {
   plan: ImportPlan | null
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const items = readOnlyPlanItems(plan)
   if (items.length === 0) return null

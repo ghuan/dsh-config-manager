@@ -46,7 +46,7 @@ import css from '../../config-manager.module.css'
 
 export interface ConflictListProps {
   collector: ConflictCollector
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   /** 任意决策变化后通知父组件刷新（tick） */
   onChanged: () => void
 }
@@ -120,7 +120,7 @@ function resolveGroup(
 }
 
 /** 组头显示名：danger / unknown 走专用字典键，其余分区走单一映射 `sectionLabel`（UI-08） */
-function groupTitle(key: ConflictGroupKey, t: TranslateNS<'config-manager'>): string {
+function groupTitle(key: ConflictGroupKey, t: TranslateNS<'dsh-sync-lite'>): string {
   if (key === 'danger') return t('import.conflicts.group.danger')
   if (key === 'unknown') return t('import.conflicts.group.unknown')
   return sectionLabel(key, t)

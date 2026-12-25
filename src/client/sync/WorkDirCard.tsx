@@ -30,7 +30,7 @@ const WORKDIR_TOAST = {
 } as const
 
 export function WorkDirCard({ t, api, workDir, busy, onChanged }: {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   api: SyncApi
   /** GET /sync/status 的 workDir 字段（非 git 通道 / 未配置时 undefined） */
   workDir: SyncStatusResponse['workDir']

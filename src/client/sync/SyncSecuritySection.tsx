@@ -27,7 +27,7 @@ import type { SyncChannelSettingsPatch } from '../../ui/sync-settings-view.ts'
 import css from '../config-manager.module.css'
 
 export function SyncSecuritySection({ t, settings, onToggleEncrypt, onToggleIncludeSecrets, onPatchSettings, onPersistEncryptPassword, onPersistDecryptPassword, onClearSavedPassword }: {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   settings: Pick<ChannelSyncState, 'encrypt' | 'includeSecrets' | 'encryptPassword' | 'encryptPasswordConfirm' | 'encryptPasswordSaved' | 'decryptPassword' | 'decryptPasswordSaved'>
   onToggleEncrypt: (next: boolean) => void
   onToggleIncludeSecrets: (next: boolean) => void

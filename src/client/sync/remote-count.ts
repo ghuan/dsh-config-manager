@@ -22,7 +22,7 @@ export type RemoteCountTone = 'warn' | 'info';
  */
 export function remoteCountText(
   count: number | undefined,
-  t: TranslateNS<'config-manager-sync'>,
+  t: TranslateNS<'dsh-sync-lite-sync'>,
 ): string | null {
   if (count === undefined) return t('syncflow.pushRemoteCountUnknown');
   if (count === 0) return t('syncflow.pushFirstBaseline');

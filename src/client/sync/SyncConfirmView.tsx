@@ -47,7 +47,7 @@ import css from '../config-manager.module.css'
  * 导入向导用 import.compatibility.score.*，这里用 syncflow.compat.*）。
  * 等级判定与 Badge 语义色复用 src/ui 的纯函数 —— 不在视图里另写一套分级规则。
  */
-const SYNC_COMPAT_KEYS: Record<CompatibilityLevel, Parameters<TranslateNS<'config-manager-sync'>>[0]> = {
+const SYNC_COMPAT_KEYS: Record<CompatibilityLevel, Parameters<TranslateNS<'dsh-sync-lite-sync'>>[0]> = {
   excellent: 'syncflow.compat.excellent',
   good: 'syncflow.compat.good',
   partial: 'syncflow.compat.partial',
@@ -58,7 +58,7 @@ const SYNC_COMPAT_KEYS: Record<CompatibilityLevel, Parameters<TranslateNS<'confi
  * 步骤条标签（阶段 key → 文案）：与导入向导 `stageLabels` 同口径 ——
  * 纯函数只给 key，字典查找留在装配层（`src/ui/` 不引 client 字典）。
  */
-function stepLabels(t: TranslateNS<'config-manager-sync'>): Record<SyncConfirmStepKey, string> {
+function stepLabels(t: TranslateNS<'dsh-sync-lite-sync'>): Record<SyncConfirmStepKey, string> {
   return {
     decide: t('syncflow.stage.decide'),
     confirm: t('syncflow.stage.confirm'),
@@ -76,7 +76,7 @@ export interface SyncConfirmViewProps {
   /** 兼容性评级（可选展示）。 */
   compatibility?: 'excellent' | 'good' | 'partial' | 'unsupported'
   /** 翻译器。 */
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   /** 逐项决策（受控：来自 runStore.sync.confirmDecisions；null = 无持久化决策，按 defaultAdopt 初始化） */
   decisions: SyncConfirmDecisions | null
   /** 决策变更上抛（SyncSettingsView patch 镜像 runStore，切 tab/刷新不丢） */
@@ -95,7 +95,7 @@ export interface SyncConfirmViewProps {
    * issue #176：页面级字典（只用于「保留的插件」整节的复制回执文案）。
    * 缺省 ⇒ 只列条目、不给复制按钮：绝不为了一个按钮伪造一个字典。
    */
-  cmT?: TranslateNS<'config-manager'>
+  cmT?: TranslateNS<'dsh-sync-lite'>
 }
 
 /** 冲突解决方式：与导入恢复向导一致的两项（保留当前 / 使用备份）。 */
@@ -533,9 +533,9 @@ interface ApplyResultCardProps {
   /** issue #176：本轮保留的插件（空清单 = 整节不出现） */
   pluginKept?: PluginKeptView
   /** 复制回执文案所在命名空间（与 pluginKept 成对出现） */
-  pluginKeptCopyT?: TranslateNS<'config-manager'>
+  pluginKeptCopyT?: TranslateNS<'dsh-sync-lite'>
   busy: boolean
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   sectionName?: (id: string) => string
   onRollback: (restoreId: string) => Promise<void>
 }

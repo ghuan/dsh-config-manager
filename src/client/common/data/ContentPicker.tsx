@@ -57,7 +57,7 @@ export interface ContentPickerProps {
   nodes: SelectionSection[]
   value: Selection
   onChange: (next: Selection) => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   sectionLabel?: (id: SectionId) => string
   loading?: boolean
   failedSections?: SectionId[]

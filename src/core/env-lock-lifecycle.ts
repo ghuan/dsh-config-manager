@@ -81,7 +81,7 @@ export function createHostMutationLock(input: {
   const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
   return new EnvironmentLockManager({
     dataDir: input.dataDir,
-    op: 'config-manager',
+    op: 'dsh-sync-lite',
     target: 'global-mutation',
     lockVersion: input.lockVersion,
     onHeartbeatWriteFailure: (err) => input.log.warn(utilsMsg('utils.envLock.heartbeatWriteFailed', { reason: reason(err) })),

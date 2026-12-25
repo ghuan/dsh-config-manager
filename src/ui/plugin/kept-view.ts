@@ -31,7 +31,7 @@ import type { PluginRemovalKeptReason } from '../../sync/plugin-removals.ts'
  */
 export type PluginKeptRowReason = Exclude<PluginRemovalKeptReason, 'still-in-remote'> | 'version-changed'
 
-/** 展示原因 → 词典键（config-manager-sync 命名空间，落位由队长在 `sync-locales.ts` 完成）。 */
+/** 展示原因 → 词典键（dsh-sync-lite-sync 命名空间，落位由队长在 `sync-locales.ts` 完成）。 */
 export const PLUGIN_KEPT_REASON_KEYS = {
   'version-changed': 'sync.pluginKept.reason.versionChanged',
   self: 'sync.pluginKept.reason.self',
@@ -52,7 +52,7 @@ export const PLUGIN_KEPT_TEXT = {
 
 export type PluginKeptTextKey = PluginKeptReasonTextKey | (typeof PLUGIN_KEPT_TEXT)[keyof typeof PLUGIN_KEPT_TEXT]
 
-/** 注入式翻译（签名与 `TranslateNS<'config-manager-sync'>` 兼容，params 用 unknown 对齐）。 */
+/** 注入式翻译（签名与 `TranslateNS<'dsh-sync-lite-sync'>` 兼容，params 用 unknown 对齐）。 */
 export type PluginKeptTranslate = (key: PluginKeptTextKey, params?: Record<string, unknown>) => string
 
 /**

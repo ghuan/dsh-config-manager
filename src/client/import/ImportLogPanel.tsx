@@ -29,7 +29,7 @@ function LogDetailLine({ detail }: { detail: ImportLogDetail }) {
   return <div className={css.logDetail} data-kind={detail.kind}>{redact(detail.text)}</div>
 }
 
-function ImportLogPanelBase({ lines, t }: { lines: string[]; t: TranslateNS<'config-manager'> }) {
+function ImportLogPanelBase({ lines, t }: { lines: string[]; t: TranslateNS<'dsh-sync-lite'> }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   /** 是否贴底（用户上滚置 false；滚动回底部自动恢复） */
   const stickRef = useRef(true)

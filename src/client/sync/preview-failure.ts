@@ -28,7 +28,7 @@ export interface PreviewFailureView {
  */
 export function describePreviewFailure(
   res: PreviewFailureInput,
-  t: TranslateNS<'config-manager-sync'>,
+  t: TranslateNS<'dsh-sync-lite-sync'>,
 ): PreviewFailureView {
   if (res.reason === 'remote-empty') {
     return { level: 'info', text: t('syncflow.remoteEmptyGuide') }
@@ -40,7 +40,7 @@ export function describePreviewFailure(
 }
 
 /** 投影 → 通知（info 3.2 s / error 6.4 s，见 toast-store 的 DEFAULT_DURATION_MS）。 */
-export function reportPreviewFailure(res: PreviewFailureInput, t: TranslateNS<'config-manager-sync'>): void {
+export function reportPreviewFailure(res: PreviewFailureInput, t: TranslateNS<'dsh-sync-lite-sync'>): void {
   const view = describePreviewFailure(res, t)
   if (view.level === 'info') { toast.info(view.text); return }
   toast.error(view.text)

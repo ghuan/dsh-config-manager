@@ -40,11 +40,11 @@ import css from '../config-manager.module.css'
 const redactErrorText = (err: unknown): string => redact(err instanceof Error ? err.message : String(err))
 
 /** t() 的键类型：动态 key（runs.kind.* / runs.status.*）只能经此断言传入（与壳里 nav 标签同一写法）。 */
-type CmKey = Parameters<TranslateNS<'config-manager'>>[0]
+type CmKey = Parameters<TranslateNS<'dsh-sync-lite'>>[0]
 
 export interface RunsCenterProps {
   api: ConfigManagerApi
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   /** 用户此前勾选的「失败不回滚」偏好：决策框默认选项跟随它（不推翻既有心智）。 */
   defaultRollbackOnError: boolean
   /** 点击可跳转的任务卡片时回调（由壳层切到对应任务页 / 主页面 / 迁移历史）。 */
@@ -471,7 +471,7 @@ function RunCancelDialog(props: {
   onChange: (d: CancelDecision) => void
   onConfirm: () => void
   onCancel: () => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { model, decision, busy, onChange, onConfirm, onCancel, t } = props
   const cost = model.appliedCount === null || model.pendingCount === null

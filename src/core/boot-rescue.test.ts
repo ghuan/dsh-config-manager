@@ -56,7 +56,7 @@ const PROFILE = 'web';
 /** 救援插件自身的挂载描述（宿主传入；packageName 与 profile package.json 的 bundles 条目比对） */
 const RESCUE_MOUNT: RescueSelfMount = {
   packageName: 'dsh-sync-lite',
-  row: { id: 'config-manager', name: 'dsh-sync-lite' },
+  row: { id: 'dsh-sync-lite', name: 'dsh-sync-lite' },
 };
 
 /** 救援 patch 头注释锚点（正文由 core 生成，测试只锚定首行 + 生效行） */
@@ -170,7 +170,7 @@ async function assertRescuePatch(file: string, selfInBundles: boolean): Promise<
     assert.equal(body, '[]', 'bundle 层已挂载本插件 → patch 层必须写空列表');
     return;
   }
-  assert.equal(body, "- insert:\n    - id: 'config-manager'\n      name: 'dsh-sync-lite'");
+  assert.equal(body, "- insert:\n    - id: 'dsh-sync-lite'\n      name: 'dsh-sync-lite'");
 }
 
 async function enterOk(opts: RescueEnterOptions): Promise<RescueState> {

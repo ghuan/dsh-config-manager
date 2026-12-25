@@ -32,7 +32,7 @@ export interface CommandPaletteProps {
   ctx: CommandContext
   /** 执行一条命令（壳层负责它到底做什么，本组件不碰 store） */
   onRun: (id: string) => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }
 
 export function CommandPalette({ open, onClose, commands, ctx, onRun, t }: CommandPaletteProps) {

@@ -12,7 +12,7 @@ import type { TranslateNS } from '../../client-types.ts'
 import type { CompatibilityLevel } from '../../../ui/import-wizard.ts'
 
 /** 客户端字典键类型（与 `t()` 的入参域一致） */
-export type ConfigManagerKey = Parameters<TranslateNS<'config-manager'>>[0]
+export type ConfigManagerKey = Parameters<TranslateNS<'dsh-sync-lite'>>[0]
 
 /** 等级 → 字典键（四档全覆盖；等级由 `compatibilityLevel()` 归一化后传入） */
 export const COMPATIBILITY_SCORE_KEYS: Record<CompatibilityLevel, ConfigManagerKey> = {

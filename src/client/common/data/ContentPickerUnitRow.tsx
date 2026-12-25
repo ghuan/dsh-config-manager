@@ -27,7 +27,7 @@ export interface ContentPickerUnitRowProps {
   nodes: SelectionSection[]
   value: Selection
   state: ContentPickerState
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   unitBadge?: (section: SectionId, unitId: string) => ReactNode
 }
 
@@ -39,7 +39,7 @@ interface ChildGroupProps {
   nodes: SelectionSection[]
   value: Selection
   state: ContentPickerState
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   unitBadge?: (section: SectionId, unitId: string) => ReactNode
 }
 

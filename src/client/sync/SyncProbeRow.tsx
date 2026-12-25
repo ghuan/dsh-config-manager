@@ -17,7 +17,7 @@
  *  - 'action'：**只渲染按钮**（说明挂成按钮的 `title`；供并入别的动作行），结果改走 toast：主结论 + hint +
  *    自动创建的目录 + 快照数一句讲完，一条都不省。
  *
- * 文案全部走 config-manager-sync 字典；本组件不写任何样式（复用既有原语与卡片内类名）。
+ * 文案全部走 dsh-sync-lite-sync 字典；本组件不写任何样式（复用既有原语与卡片内类名）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -33,7 +33,7 @@ import css from '../config-manager.module.css'
 
 export interface SyncProbeRowProps {
   api: SyncApi
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   /** 与 push/pull 同一份通道请求体（由 SyncPanel 组装） */
   body: SyncPushPayload
   /** 该通道远端地址是否就绪（未就绪时按钮禁用） */

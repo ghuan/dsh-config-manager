@@ -29,7 +29,7 @@ export interface ShellNavBarProps {
   onGoto: (id: PanelId) => void
   onOpenPalette: () => void
   onOpenTask: (kind: TaskState['kind']) => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }
 
 export function ShellNavBar({
@@ -144,14 +144,14 @@ export function ShellNavBar({
             className={css.navTab}
             onClick={() => { onGoto(item.id) }}
           >
-            {t(item.label as Parameters<TranslateNS<'config-manager'>>[0])}
+            {t(item.label as Parameters<TranslateNS<'dsh-sync-lite'>>[0])}
           </button>
         ))}
         {overflowNav.length > 0 && (
           <MoreMenu
             items={overflowNav.map((item) => ({
               id: item.id,
-              label: t(item.label as Parameters<TranslateNS<'config-manager'>>[0]),
+              label: t(item.label as Parameters<TranslateNS<'dsh-sync-lite'>>[0]),
             }))}
             activeId={panel}
             onSelect={(id) => { onGoto(id as PanelId) }}
@@ -229,7 +229,7 @@ export function ShellNavBar({
 
 export interface ShellNavMeasureProps {
   navMeasureRef: RefObject<HTMLDivElement>
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }
 
 export function ShellNavMeasure({ navMeasureRef, t }: ShellNavMeasureProps) {
@@ -241,7 +241,7 @@ export function ShellNavMeasure({ navMeasureRef, t }: ShellNavMeasureProps) {
       </button>
       {NAV_ITEMS.map((item) => (
         <button key={item.id} type="button" className={css.navTab} tabIndex={-1}>
-          {t(item.label as Parameters<TranslateNS<'config-manager'>>[0])}
+          {t(item.label as Parameters<TranslateNS<'dsh-sync-lite'>>[0])}
         </button>
       ))}
     </div>

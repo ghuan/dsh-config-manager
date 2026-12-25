@@ -60,7 +60,7 @@ import { useImportWizardController } from './use-import-wizard-controller.ts'
 import css from '../config-manager.module.css'
 export interface ImportWizardViewProps {
   api: ConfigManagerApi
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }
 
 /** 预览步第 1 页：迁移前咨询（只读结论 + 依据）。 */
@@ -87,7 +87,7 @@ function ContentSelectStage(props: {
   onRetryPlan: () => void
   onReset: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const {
     summary, rebaseNotices, isEncrypted, hasPlan, nothingSelected, selectionNodes, selectionValue, onSelectionChange,
@@ -518,7 +518,7 @@ function ImportWizardBody({ api, t }: ImportWizardViewProps) {
 /* ---------- 外层包装：向导步骤条（2026-09 UX 重构） ---------- */
 
 /** 阶段标签映射（import.stage.* 字典键；key 来自 import-stepper.ts 的 ImportStageKey）。 */
-function stageLabels(t: TranslateNS<'config-manager'>): Record<ImportStageKey, string> {
+function stageLabels(t: TranslateNS<'dsh-sync-lite'>): Record<ImportStageKey, string> {
   return {
     select: t('import.stage.select'),
     analyze: t('import.stage.analyze'),

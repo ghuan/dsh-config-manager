@@ -106,7 +106,7 @@ async function activateRescue(homeDir: string): Promise<void> {
     profile: 'web',
     rescueMount: {
       packageName: 'dsh-sync-lite',
-      row: { id: 'config-manager', name: 'dsh-sync-lite' },
+      row: { id: 'dsh-sync-lite', name: 'dsh-sync-lite' },
     },
   });
   assert.equal(entered.ok, true, 'fixture 前提：救援模式必须真的进入');

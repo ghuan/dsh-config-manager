@@ -62,7 +62,7 @@ export function ChannelConfigDialog({ open, onClose, api, t, uiT, form, cloudIss
   open: boolean
   onClose: () => void
   api: SyncApi
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   uiT: UiT
   /**
    * 当前激活通道的**完整表单快照**（git / webdav / s3 / gist 四组字段都在内）。

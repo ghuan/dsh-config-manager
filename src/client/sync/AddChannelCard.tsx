@@ -28,7 +28,7 @@ const PURPOSE_KEY: Record<SyncChannel, SyncKey> = {
 }
 
 export function AddChannelCard({ t, channels, onPick }: {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   /** 尚未配置的通道（已配置的通道保留各自的卡片，不在这里出现） */
   channels: readonly SyncChannel[]
   /** 选中某个通道：由主文件切换当前通道并打开它的配置弹窗 */

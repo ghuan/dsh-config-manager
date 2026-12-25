@@ -20,13 +20,13 @@ import type { SyncPushPreviewView } from './sync-api.ts';
 import { pushPreviewView } from './sync-view.ts';
 
 /** 字典对象 → TranslateNS（支持 {name}；缺键回退键名，与运行时同口径）。与 history-model.test.ts 同款。 */
-function mkSyncT(dict: Record<string, string>): TranslateNS<'config-manager-sync'> {
+function mkSyncT(dict: Record<string, string>): TranslateNS<'dsh-sync-lite-sync'> {
   return ((key: string, params?: Record<string, unknown>): string => {
     const raw = dict[key] ?? key;
     return params === undefined
       ? raw
       : raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
-  }) as unknown as TranslateNS<'config-manager-sync'>;
+  }) as unknown as TranslateNS<'dsh-sync-lite-sync'>;
 }
 
 /**

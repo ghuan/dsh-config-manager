@@ -3,7 +3,7 @@
  *
  * 注册：
  *  1. `config-manager` locale 字典（zh 主源 / en 镜像）；
- *  2. `config-manager-sync` 独立字典（远程同步页）；
+ *  2. `dsh-sync-lite-sync` 独立字典（远程同步页）；
  *  3. `settings.section` 设置页（id: config-manager, label: 备份与迁移 / Backup & Migration）。
  *
  * 挂载方式：settings.section 是官方 Slot（list/root，owner props 为 { close }），
@@ -33,16 +33,16 @@ import { SyncApi } from './sync/sync-api.ts'
 import { en as syncEn, zh as syncZh, type SyncKey } from './sync/sync-locales.ts'
 
 /** 本插件拥有的 locale namespace。 */
-const NS = 'config-manager'
+const NS = 'dsh-sync-lite'
 /** 远程同步设置区块的独立 locale namespace（独立字典文件，不与共享 locales.ts 冲突）。 */
-const SYNC_NS = 'config-manager-sync'
+const SYNC_NS = 'dsh-sync-lite-sync'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Config Manager 表面文案。 */
-    'config-manager': ConfigManagerKey
+    'dsh-sync-lite': ConfigManagerKey
     /** 远程同步设置区块文案。 */
-    'config-manager-sync': SyncKey
+    'dsh-sync-lite-sync': SyncKey
   }
 }
 
@@ -92,7 +92,7 @@ export function apply(ctx: ClientContext): void {
   // 避免第二个 settings.section 注册在目标 DSH 渲染 section 列表时抛错导致整页空白。
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
-    id: 'config-manager',
+    id: 'dsh-sync-lite',
     order: 60,
     label: () => t('section.label'),
     locale: NS,

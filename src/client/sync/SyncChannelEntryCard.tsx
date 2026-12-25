@@ -30,7 +30,7 @@ const MENU_CLEAR = 'clear'
 
 /** 同步通道入口卡头：通道名 + 待推/状态徽章 + `⋯` 菜单 + 折叠箭头（嵌在 SyncChannelCard 的单张 Card 内）。 */
 export function SyncChannelEntryCard({ t, channel, statusInfo, remoteReady, onOpen, onClear, onRunSync, onRetryUnlanded, busy, onOpenContent, onOpenSettings, onOpenRestore, pendingCount, expanded, contentId, onToggleExpanded, unlanded }: {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   channel: SyncChannel
   statusInfo: SyncStatusResponse | null
   remoteReady: boolean

@@ -17,7 +17,7 @@ import type { ConflictPreviewInput } from '../../ui/sync-conflict-preview.ts'
 import css from '../config-manager.module.css'
 
 export interface SyncConflictDetailProps {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   /** 宿主给的对比内容；`undefined` = 这一项没有可比内容 */
   conflict: ConflictPreviewInput | undefined
 }

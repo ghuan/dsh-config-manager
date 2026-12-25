@@ -28,8 +28,8 @@ export type { PushPreviewSlice }
 
 export interface SyncPanelProps {
   api: SyncApi
-  t: TranslateNS<'config-manager-sync'>
-  cmT: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
+  cmT: TranslateNS<'dsh-sync-lite'>
 }
 
 export function SyncPanel({ api, t, cmT }: SyncPanelProps) {

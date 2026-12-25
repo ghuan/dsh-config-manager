@@ -25,7 +25,7 @@ export function ChannelClearConfirmDialog({ open, channel, api, t, onCancel, onC
   open: boolean
   channel: SyncChannel
   api: SyncApi
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   onCancel: () => void
   /** 清除前的等待（P9-5）：调用方用它在途 saveConfig 落定，避免 save 晚于 clear 到达宿主把配置写回 */
   beforeClear?: () => Promise<unknown>

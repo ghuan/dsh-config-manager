@@ -69,7 +69,7 @@ const redactErrorText = (err: unknown): string => redact(err instanceof Error ? 
 
 export interface ExportViewProps {
   api: ConfigManagerApi
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   /**
    * P1-1b：勾选迁移预览用的展示层翻译器（`ui/i18n.ts` 的 UiT）。
    * 缺省时迁移提示整块不渲染（开关关着 / 旧宿主），导出页行为与改造前一致。

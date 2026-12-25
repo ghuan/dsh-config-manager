@@ -16,7 +16,7 @@ export interface PluginKeptSectionProps {
   /** 已本地化的展示模型（`buildPluginKeptView` 的产物）：空清单整节不渲染。 */
   view: PluginKeptView
   /** 复制回执（`CopyButton` 的 toast 文案）所在的 locale 命名空间。 */
-  copyT: TranslateNS<'config-manager'>
+  copyT: TranslateNS<'dsh-sync-lite'>
   /** 可选：独立结果卡标题行右侧的关闭入口。 */
   onDismiss?: () => void
   dismissLabel?: string

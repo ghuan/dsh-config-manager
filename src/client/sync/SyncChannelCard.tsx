@@ -48,7 +48,7 @@ export interface SyncChannelCardHandlers {
 }
 
 export interface SyncChannelCardProps {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   /** ui 层翻译器（`computeSyncButtons` 的按钮文案） */
   uiT: UiT
   api: SyncApi

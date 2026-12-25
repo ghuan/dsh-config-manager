@@ -83,7 +83,7 @@ export function applySkippedNotice(value: unknown): ApplySkippedNotice | null {
 /** 文案分支键：`m > 0` 才带插件归因，否则只说「未写入」（归因必须被代码逐条证明）。 */
 export type ApplySkippedKey = 'syncflow.applySkipped' | 'syncflow.applySkippedPlugins';
 
-/** 只收本模块这两条键的翻译器（`TranslateNS<'config-manager-sync'>` 可直接传入）。 */
+/** 只收本模块这两条键的翻译器（`TranslateNS<'dsh-sync-lite-sync'>` 可直接传入）。 */
 export type ApplySkippedTranslate = (key: ApplySkippedKey, params: Record<string, string>) => string;
 
 /** 拼出那一行：`m > 0` 走带插件归因的键，否则走纯「未写入」的键。 */

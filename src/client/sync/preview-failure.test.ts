@@ -13,13 +13,13 @@ import { en as syncEn, zh as syncZh } from './sync-locales.ts';
 import { describePreviewFailure } from './preview-failure.ts';
 
 /** 字典对象 → TranslateNS（与 history-model.test.ts 同口径；缺键回退键本身）。 */
-function mkSyncT(dict: Record<string, string>): TranslateNS<'config-manager-sync'> {
+function mkSyncT(dict: Record<string, string>): TranslateNS<'dsh-sync-lite-sync'> {
   return ((key: string, params?: Record<string, unknown>): string => {
     const raw = dict[key] ?? key;
     return params === undefined
       ? raw
       : raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
-  }) as unknown as TranslateNS<'config-manager-sync'>;
+  }) as unknown as TranslateNS<'dsh-sync-lite-sync'>;
 }
 
 const zhT = mkSyncT(syncZh);

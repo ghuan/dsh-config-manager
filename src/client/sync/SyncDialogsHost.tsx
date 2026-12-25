@@ -9,8 +9,8 @@ import { formOfSyncUiState, type SyncPanelController } from './use-sync-panel-co
 
 export interface SyncDialogsHostProps {
   api: SyncApi
-  t: TranslateNS<'config-manager-sync'>
-  cmT: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
+  cmT: TranslateNS<'dsh-sync-lite'>
   ctrl: SyncPanelController
 }
 

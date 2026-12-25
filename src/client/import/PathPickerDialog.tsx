@@ -28,7 +28,7 @@ import { FileIcon, FolderIcon } from '../common/primitives/Icon.tsx'
 import css from '../config-manager.module.css'
 
 /** 列举失败原因码 → 字典键（与 core 的 `BrowseErrorCode` 一一对应）。 */
-const BROWSE_ERROR_LABEL: Record<BrowseErrorCode, Parameters<TranslateNS<'config-manager'>>[0]> = {
+const BROWSE_ERROR_LABEL: Record<BrowseErrorCode, Parameters<TranslateNS<'dsh-sync-lite'>>[0]> = {
   'not-found': 'import.paths.picker.notFound',
   denied: 'import.paths.picker.denied',
   failed: 'import.paths.picker.failed',
@@ -53,7 +53,7 @@ export type PathBrowsePort = Pick<ConfigManagerApi, 'browsePath' | 'pickNativePa
 export interface PathPickerDialogProps {
   open: boolean
   api: PathBrowsePort
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   /** 起点：输入框现值（可能是文件、可能是别的机器的路径、可能为空） */
   startPath: string
   /** 选中（目录或文件）—— 由调用方回填输入框；本组件不自行关闭弹窗 */

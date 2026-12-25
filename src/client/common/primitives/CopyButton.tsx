@@ -34,7 +34,7 @@ export interface CopyButtonProps {
   text: string
   /** 可访问名（同时作 title）；图标按钮必须有它（DESIGN.md §9 #4）。 */
   label: string
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }
 
 export function CopyButton({ text, label, t }: CopyButtonProps) {

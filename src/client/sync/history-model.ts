@@ -12,7 +12,7 @@ import type { TranslateNS } from '../client-types.ts'
 export { formatDateTime, formatDateTimeFull } from '../common/infra/date-format.ts'
 
 /** 同步命名空间翻译器（本文件的标签一律走它 —— 硬编码中文在英文界面下会原样透出）。 */
-export type SyncTranslate = TranslateNS<'config-manager-sync'>;
+export type SyncTranslate = TranslateNS<'dsh-sync-lite-sync'>;
 
 /** 兼容旧快照条目（manifest.json 投影）。 */
 export interface SnapshotHistoryEntry {

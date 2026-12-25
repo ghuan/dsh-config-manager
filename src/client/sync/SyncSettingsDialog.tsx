@@ -99,11 +99,11 @@ const UNIT_NAME_MAX = 44
  * 没有「取消」（取消会让用户以为改动被丢弃）。
  */
 export function SyncSettingsDialog({ open, channel, initialTab, t, cmT, uiT, sectionName, catalog, catalogLoading = false, catalogError = null, sections, sessionsLimit, sessionsInclude, pluginDataInclude, pluginAssetsInclude, deletePlugins, installPlugins, sessionNode, sessionPending, sessionFailed, settings, loadPluginDataPreview, onToggleSection, onSessionsLimit, onSessionsInclude, onPluginDataSelection, onTogglePluginSwitch, onToggleEncrypt, onToggleIncludeSecrets, onPatchSettings, onPersistEncryptPassword, onPersistDecryptPassword, onClearSavedPassword, onClose }: {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   /** ui 命名空间的翻译器（UiT）：分区描述与分组说明的**字典键**由它解析（英文界面零中文） */
   uiT: UiT
   /** config-manager 命名空间的翻译器：ContentPicker 的搜索/全选/合计文案来自它 */
-  cmT: TranslateNS<'config-manager'>
+  cmT: TranslateNS<'dsh-sync-lite'>
   open: boolean
   /** 当前弹窗所属同步通道（用于通道级能力前置拦截，如 Gist 禁选 attachments） */
   channel?: SyncChannel

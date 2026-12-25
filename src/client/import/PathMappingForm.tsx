@@ -21,7 +21,7 @@ import css from '../config-manager.module.css'
  * 此前直接渲染 `issue.kind` 字面量（missing / platformMismatch）—— 用户报告「源路径永远是 missing」：
  * core 的 missing 语义是「需为本机指定新位置」（**不做存在性探测**），不是「源路径不存在」。
  */
-const PATH_ISSUE_LABEL: Record<PathIssue['kind'], Parameters<TranslateNS<'config-manager'>>[0]> = {
+const PATH_ISSUE_LABEL: Record<PathIssue['kind'], Parameters<TranslateNS<'dsh-sync-lite'>>[0]> = {
   missing: 'import.paths.kind.missing',
   platformMismatch: 'import.paths.kind.platformMismatch',
   homeMismatch: 'import.paths.kind.homeMismatch',
@@ -38,7 +38,7 @@ export interface PathMappingFormProps {
   onRootChange: (next: string) => void
   /** 预置映射（如复用上次导入的映射） */
   initial?: PathMapping[]
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   /** 映射变化时上报（仅已填写 newPrefix 的条目进入 core） */
   onChange: (mappings: PathMapping[]) => void
   /** 本机路径来源：原生选择器优先，内置目录浏览器兜底（同一条宿主端点 /path-browse） */

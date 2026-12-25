@@ -23,7 +23,7 @@ import { PushReportSections } from './PushReportSections.tsx'
 import css from '../config-manager.module.css'
 
 export interface SyncPushDialogsProps {
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   uiT: UiT
   /** 分区可读名（不渲染裸 `SectionId`） */
   sectionName: (id: SectionId) => string

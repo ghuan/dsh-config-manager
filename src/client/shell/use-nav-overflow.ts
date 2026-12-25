@@ -35,7 +35,7 @@ export function onTablistKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): voi
   }
 }
 
-export function useNavOverflow(t: TranslateNS<'config-manager'>) {
+export function useNavOverflow(t: TranslateNS<'dsh-sync-lite'>) {
   const navRef = useRef<HTMLDivElement | null>(null)
   const navMeasureRef = useRef<HTMLDivElement | null>(null)
   const [navWidths, setNavWidths] = useState<{ avail: number; items: number[]; more: number } | null>(null)

@@ -23,7 +23,7 @@ import css from '../config-manager.module.css'
 export function NextStepsCard({ plan, result, t }: {
   plan: ImportPlan | null
   result: ImportResult
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   if (plan === null) {
     return result.needsRestart
@@ -75,7 +75,7 @@ export function CompatibilityStep(props: {
   onNext: () => void
   onReset: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { analysis, itemCount, sizeBytes, error, busy, onNext, onReset, apiT, t } = props
   const level = compatibilityLevel(analysis.compatibility)
@@ -155,7 +155,7 @@ export function ImportingStep(props: {
   onSkip: () => void
   onRetry: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { progress, isPluginInstall, skipRequested, running, error, errors, onSkip, onRetry, apiT, t } = props
   const logLines = progress?.log ?? []
@@ -194,7 +194,7 @@ export function ResultStep(props: {
   onReset: () => void
   onRetry: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { result, plan, retryable, running, excludedCount, error, onReset, onRetry, apiT, t } = props
   return (

@@ -34,7 +34,7 @@ import css from '../config-manager.module.css'
  */
 export function ExecutableEntriesBlock({ analysis, t }: {
   analysis: unknown
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const [open, setOpen] = useState(false)
   // 容器 id 必须**恒有值**（Collapse 常驻挂载）：沿用 ContentPicker 的 sanitize 口径，

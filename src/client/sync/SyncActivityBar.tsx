@@ -22,7 +22,7 @@ export type SyncActivityPhase = 'preview' | 'sync' | 'push' | 'retry' | 'verifyi
 export interface SyncActivityBarProps {
   /** 'preview' = 正在拉远端快照做预览；'sync' = 正在同步；'push' = 正在推送；'retry' = 正在重试未落地分区；'verifying' = 正在校对本地状态；'committing' = 正在提交并推送到远端。 */
   phase: SyncActivityPhase
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
   /** 真实进度（拿不到就是 `null`/缺省）：有它才显示数字，没有就只说对应阶段文案。 */
   progress?: { readonly done: number; readonly total: number } | null
   /** 取消在途任务（`null`/缺省 = 没有可取消的东西，不出按钮）。 */

@@ -21,7 +21,7 @@
 #
 # Row id must match the Host plugin's `export const name` in src/index.ts
 # (dsh-ssh precedent: patch row id "ssh" == export const name "ssh").
-# ASSUMED here: "config-manager" — align when the Host half lands.
+# ASSUMED here: "dsh-sync-lite" — align when the Host half lands.
 #
 # Host services this plugin consumes — real DSH package names from the
 # architecture research report (Docs/research/dsh-architecture.md §1.4),

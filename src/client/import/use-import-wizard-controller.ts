@@ -78,7 +78,7 @@ export async function unlockArchiveThenAnalyze<Ref>(
   }
 }
 
-export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<'config-manager'>) {
+export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<'dsh-sync-lite'>) {
 
   // m2：状态统一来自模块级 store；控制器实例由 store 缓存复用（不重建）
   const state = useSyncExternalStore(runStore.subscribe, runStore.getSnapshot)

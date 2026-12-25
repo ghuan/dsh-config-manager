@@ -1,5 +1,5 @@
 /**
- * 远程同步设置区块（config-manager-sync）表面文案：zh 为源语言，en 镜像每个键。
+ * 远程同步设置区块（dsh-sync-lite-sync）表面文案：zh 为源语言，en 镜像每个键。
  * 独立命名空间、独立文件：不触碰共享的 locales.ts（并行会话已改），零冲突。
  * 键集合经 `SyncKey` 类型在 client/index.ts 注册处做编译期校验。
  */

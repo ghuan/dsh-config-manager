@@ -54,7 +54,7 @@ export interface ContentPickerPluginTreeProps {
   nodes: SelectionSection[]
   value: Selection
   state: ContentPickerState
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   label: (id: SectionId) => string
   busy: boolean
   loading: boolean

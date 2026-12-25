@@ -21,7 +21,7 @@ export function UnreadableSnapshotsBanner({
   t,
 }: {
   items: readonly { file: string; reason: string }[]
-  t: TranslateNS<'config-manager-sync'>
+  t: TranslateNS<'dsh-sync-lite-sync'>
 }) {
   if (items.length === 0) return null
   return (

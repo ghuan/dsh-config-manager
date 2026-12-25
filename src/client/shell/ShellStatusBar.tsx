@@ -8,7 +8,7 @@ export interface ShellStatusBarProps {
   runningCount: number
   runningLabels: readonly string[]
   onOpenRuns: () => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }
 
 export function ShellStatusBar({

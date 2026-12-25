@@ -27,7 +27,7 @@ import css from '../../config-manager.module.css'
 
 export interface ToastViewportProps {
   /** 关闭按钮的无障碍文案（由 S​h​e​l​l 注​入的 i18n）。 */
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }
 
 /** kind → 图标（与 Badge / Banner 四态同源语义）。 */

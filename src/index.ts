@@ -154,7 +154,7 @@ export type { BuildFileDiffBodyResult, BuildRestoreBodyResult, RestoreExecutor, 
 /* ---------------------------------------------------------------- identity */
 
 /** Stable cordis plugin name — must match the cordis.patch.yml row id. */
-export const name = 'config-manager'
+export const name = 'dsh-sync-lite'
 
 /** Services required before the engine can mount (present in every profile). */
 export const inject = ['settings', 'credentials']
@@ -1738,7 +1738,7 @@ async function sessionHealthKnownIds(host: HostContext): Promise<ReadonlySet<str
               profile,
               rescueMount: {
                 packageName: PLUGIN_NAME,
-                row: { id: 'config-manager', name: PLUGIN_NAME },
+                row: { id: 'dsh-sync-lite', name: PLUGIN_NAME },
               },
               // 真正禁用其它用户插件：只中和 patch 层治不了「bundle 能解析但插件代码把启动搞挂」
               // 这一类；收窄 bundles 后 DSH 只挂载核心 + 本插件，退出时按备份逐字节还原。

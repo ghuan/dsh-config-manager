@@ -42,7 +42,7 @@ export const SECTION_LABEL_KEY: Record<SectionId, ConfigManagerKey> = {
 }
 
 /** 单个分区的显示名（缺键回退到裸 id，避免渲染出 undefined）。 */
-export function sectionLabel(id: SectionId, t: TranslateNS<'config-manager'>): string {
+export function sectionLabel(id: SectionId, t: TranslateNS<'dsh-sync-lite'>): string {
   const key = SECTION_LABEL_KEY[id] as ConfigManagerKey | undefined
   return key === undefined ? id : t(key)
 }
@@ -51,6 +51,6 @@ export function sectionLabel(id: SectionId, t: TranslateNS<'config-manager'>): s
  * `(id) => 显示名` 的装配器 —— 供 `ContentPicker.sectionLabel` /
  * `SectionComposition.sectionLabel` 这类回调 prop 直接使用（两个调用点同一个函数）。
  */
-export function sectionLabeler(t: TranslateNS<'config-manager'>): (id: SectionId) => string {
+export function sectionLabeler(t: TranslateNS<'dsh-sync-lite'>): (id: SectionId) => string {
   return (id) => sectionLabel(id, t)
 }

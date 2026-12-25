@@ -38,10 +38,10 @@ declare const __DCM_CLIENT_VERSION__: string | undefined
 export type ConfigManagerSectionProps =
   & PropsRuntime<'settings.section'>
   & ConfigManagerSectionInjected
-  & { t: TranslateNS<'config-manager'> }
+  & { t: TranslateNS<'dsh-sync-lite'> }
 
 const NAV_PANEL_ORDER: readonly PanelId[] = NAV_ITEMS.map((item) => item.id)
-type CmKey = Parameters<TranslateNS<'config-manager'>>[0]
+type CmKey = Parameters<TranslateNS<'dsh-sync-lite'>>[0]
 
 /**
  * 命令面板的瘦身版注册表（上游全量注册表在 `ui/commands.ts`；这里只留三页可达去处）。
@@ -210,7 +210,7 @@ export function ConfigManagerSection({ api, syncApi, syncT, uiT, t }: ConfigMana
   const taskOriginNav = renderedTask === null ? undefined : NAV_ITEMS.find((item) => item.id === renderedTask.origin)
   const taskOriginLabel = taskOriginNav === undefined
     ? t('section.label')
-    : t(taskOriginNav.label as Parameters<TranslateNS<'config-manager'>>[0])
+    : t(taskOriginNav.label as Parameters<TranslateNS<'dsh-sync-lite'>>[0])
 
   return (
     <div className={css.section} id={MODAL_ROOT_ID}>

@@ -46,7 +46,7 @@ import css from '../config-manager.module.css'
  */
 export function CompatibilitySectionsCard(props: {
   analysis: Pick<ImportAnalysis, 'sectionsInZip'>
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { analysis, t } = props
   return (
@@ -82,7 +82,7 @@ export function SecretsForm({
   missing: { ref: string; required: boolean }[]
   /** 当前提交集合（store 的 secretInputs；唯一事实） */
   value: Record<string, string>
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   onChange: (inputs: Record<string, string>) => void
 }) {
   const setRef = (ref: string, next: string): void => {
@@ -130,7 +130,7 @@ export function SelectStep(props: {
   onPickFile: (file: File | undefined) => void
   onReset: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const {
     fileInput, selectModel, uploading, uploadPercent, uploadDone, error,
@@ -285,7 +285,7 @@ export function ConsultStage(props: {
   onNext: () => void
   onReset: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { consultLoading, consultReport, error, onNext, onReset, apiT, t } = props
   return (
@@ -318,7 +318,7 @@ export function DecryptArchiveStep(props: {
   onUnlock: () => void
   onReset: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { password, onPasswordChange, unlockError, unlocking, onUnlock, onReset, apiT, t } = props
   return (
@@ -361,7 +361,7 @@ export function ConflictsStage(props: {
   onChanged: () => void
   onBack: () => void
   onNext: () => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { collector, onChanged, onBack, onNext, t } = props
   /**
@@ -398,7 +398,7 @@ export function PathMappingStage(props: {
   onRootChange: (next: string) => void
   onBack: () => void
   onNext: () => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
   /** 「选择本机路径」弹窗的数据源（宿主只读列举端点） */
   api: PathBrowsePort
 }) {
@@ -430,7 +430,7 @@ export function SecretsStage(props: {
   onValueChange: (next: Record<string, string>) => void
   onBack: () => void
   onNext: () => void
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { missing, value, onValueChange, onBack, onNext, t } = props
   return (
@@ -467,7 +467,7 @@ export function SessionFormatDispositionField(props: {
   facts: SessionFormatFacts | null
   /** 宿主已按 abort 拒绝过本次计划生成（渲染阻断态说明） */
   blocked: boolean
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { disposition, onDispositionChange, facts, blocked, t } = props
   if (facts === null) return null
@@ -530,7 +530,7 @@ export function SessionFormatDispositionField(props: {
  */
 export function SessionCompareField(props: {
   facts: SessionCompareFacts | null
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const { facts, t } = props
   if (facts === null || facts.compared === 0) return null
@@ -591,7 +591,7 @@ export function ConfirmStage(props: {
   onBack: () => void
   onExecute: () => void
   apiT: UiT
-  t: TranslateNS<'config-manager'>
+  t: TranslateNS<'dsh-sync-lite'>
 }) {
   const {
     rollbackOnError, onRollbackChange, isEncrypted, decryptRefs, summary, excludedCount,
