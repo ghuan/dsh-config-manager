@@ -73,6 +73,13 @@ export interface ServiceStatus {
   installedPluginNames?: string[];
   /** dsh.profile.bundles 声明（非空即替换默认插件栈） */
   bundles?: string[];
+  /**
+   * 导出页「备份加密密码」是否已保存在本机凭据库（DSH credentials；只回布尔，值永不回传浏览器）。
+   * 为 true 时导出页密码框留空 = 宿主沿用已保存密码。
+   */
+  exportPasswordSaved?: boolean;
+  /** 导入页「备份解密密码」是否已保存在本机凭据库（同上）。为 true 时解锁页留空 = 沿用已保存密码。 */
+  importPasswordSaved?: boolean;
 }
 
 /** export 端点响应（对齐 ExportFlow 的 ExportRunResult 前半部分；runId 为 m1 run 注册表标识） */
@@ -252,9 +259,10 @@ export type DshPickResult = { ok: true; path: string } | { ok: false; reason: 'c
  */
 export class ConfigManagerApi {
   /**
-   * 加密备份密码（仅内存，默认 null = 普通备份）。
-   * ExportView 在 run 前设置；export 请求体携带给 Host 半做 AES-256-GCM 加密。
-   * 绝不写入 manifest / 任何 DSH 配置 / localStorage。
+   * 加密备份密码（仅内存，默认 null = 不加密）。ExportView 在 run 前设置。
+   * 三态：null = 不加密（绝不沿用已存密码）；'' = 勾了加密但留空（宿主沿用已保存密码）；
+   * 非空 = 本次输入（export 请求体携带给 Host 半做 AES-256-GCM 加密，并自动写进本机凭据槽位）。
+   * 绝不写入 manifest / sessionStorage / localStorage。
    */
   exportPassword: string | null = null
   /** 客户端展示层翻译器（zh 源 / en 镜像，见 ui/i18n.ts）。 */
@@ -294,18 +302,37 @@ export class ConfigManagerApi {
   }
 
   // ------------------------------------------------------------- export
-  /** ExportPort.export：调用 Host 侧导出编排（core Exporter）。加密密码随请求体传输（仅内存）。
-   * 带 15 分钟超时（LONG_REQUEST_TIMEOUT_MS，AbortController 在 common/http.ts）：宿主若卡死，客户端得到明确错误而不是永远停在进度条。 */
+  /**
+   * ExportPort.export：调用 Host 侧导出编排（core Exporter）。加密密码随请求体传输（仅内存）。
+   * 带 15 分钟超时（LONG_REQUEST_TIMEOUT_MS，AbortController 在 common/http.ts）：宿主若卡死，客户端得到明确错误而不是永远停在进度条。
+   *
+   * 跨重启记忆（exportPassword 的三态约定，由 ExportView 设置）：
+   *  - `null`      = 不加密：请求不带 password、不带 encrypt —— 宿主绝不沿用已存密码；
+   *  - `''`        = 勾了加密但留空：请求带 `encrypt: true` —— 宿主沿用已保存的导出密码（值不回传）；
+   *  - 非空字符串  = 本次输入：随请求体传输，宿主自动写进本机凭据库（下次留空即沿用）。
+   */
   async export(options: ExportOptions): Promise<ExportResponse> {
-    const body: ExportOptions & { password?: string } = {
+    const body: ExportOptions & { password?: string; savePassword?: boolean; encrypt?: boolean } = {
       ...options,
       password: this.exportPassword ?? undefined,
+      // 勾了加密但留空：显式下发加密意图（'' 与 null 必须区分，否则不加密的导出会被误加密）
+      ...(this.exportPassword === '' ? { encrypt: true } : {}),
+      // 有输入才让宿主记住（空值绝不覆盖已保存的密码）
+      ...(this.exportPassword !== null && this.exportPassword !== '' ? { savePassword: true } : {}),
     };
     // 长操作（15 分钟）：超时文案沿用 error.exportTimeout（分钟插值），与改造前一致。
     return postJson<ExportResponse>(CONFIG_MANAGER_API.export, body, this.t, {
       timeoutMs: LONG_REQUEST_TIMEOUT_MS,
       timeoutKey: 'error.exportTimeout',
     });
+  }
+
+  /**
+   * 清除已保存的导出备份密码（本机凭据库；幂等）。
+   * POST /export 只带 `clearSavedExportPassword: true`：宿主解除记忆后立即返回，不启动导出。
+   */
+  async clearSavedExportPassword(): Promise<{ ok: boolean }> {
+    return postJson<{ ok: boolean }>(CONFIG_MANAGER_API.export, { clearSavedExportPassword: true }, this.t);
   }
 
   /**
@@ -505,9 +532,23 @@ export class ConfigManagerApi {
     }
   }
 
-  /** ImportPort.decryptArchive：解锁整体加密备份容器 → 明文 ZIP 路径 + 解密覆盖的凭据 ref 名 */
+  /**
+   * ImportPort.decryptArchive：解锁整体加密备份容器 → 明文 ZIP 路径 + 解密覆盖的凭据 ref 名。
+   * 有输入时带 `savePassword: true`：宿主把值写进本机凭据库（导入页跨重启记忆，留空即沿用）；
+   * 留空 = 宿主沿用已保存密码（值只在宿主内，响应只回 ref 名）。
+   */
   async decryptArchive(zipPath: string, password: string): Promise<DecryptArchiveResponse> {
-    return postJson<DecryptArchiveResponse>(CONFIG_MANAGER_API.decryptArchive, { zipPath, password }, this.t, LONG_OPTS);
+    return postJson<DecryptArchiveResponse>(
+      CONFIG_MANAGER_API.decryptArchive,
+      { zipPath, password, ...(password !== '' ? { savePassword: true } : {}) },
+      this.t,
+      LONG_OPTS,
+    );
+  }
+
+  /** 清除已保存的导入备份密码（本机凭据库；幂等）。POST /decrypt-archive 只带清除标记，不涉及任何包路径。 */
+  async clearSavedImportPassword(): Promise<{ ok: boolean }> {
+    return postJson<{ ok: boolean }>(CONFIG_MANAGER_API.decryptArchive, { clearSavedImportPassword: true }, this.t);
   }
 
   /** ImportPort.executeImportPlan：快照→分阶段 apply→validate→commit/rollback */

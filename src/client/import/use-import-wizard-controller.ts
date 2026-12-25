@@ -6,7 +6,7 @@
  * 渲染链只消费本 hook 的返回值（名与既有 body 局部变量逐字一致，便于搬运渲染链）。
  * 行为与视觉保持不变（JSX 逐字搬运，仅参数化）。
  */
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ConflictCollector } from '../../ui/conflict-view.ts'
 import type { FlowPhase } from '../../ui/flow.ts'
 import { applicablePathIssues, importFlowFlags, nextImportPhase, type ImportFlowInputs } from '../../ui/import-wizard.ts'
@@ -143,6 +143,27 @@ export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<
   const [archiveUnlockError, setArchiveUnlockError] = useState<string | null>(null)
   /** 解锁阶段密码输入（本地 state，不上报 store 的敏感持久化键） */
   const [archivePassword, setArchivePassword] = useState('')
+  /**
+   * 导入密码是否已保存在本机凭据库（/status 的布尔投影；密码值绝不回传浏览器）。
+   * 为 true 时解锁页密码框「留空即沿用」（placeholder 提示 + 允许空值解锁），并显示清除按钮。
+   */
+  const [importPasswordSaved, setImportPasswordSaved] = useState(false)
+  // 挂载时拉一次 /status；清除后就地翻转，不整页重拉。
+  useEffect(() => {
+    let alive = true
+    void api.status().then(
+      (status) => { if (alive) setImportPasswordSaved(status.importPasswordSaved === true) },
+      () => { /* 读不到状态 → 按「未保存」处理：要求输入密码，行为与改造前一致 */ },
+    )
+    return () => { alive = false }
+  }, [api])
+  /** 清除已保存的导入密码（本机凭据库；幂等）。失败时保留「已保存」显示，下次挂载刷新校正。 */
+  const clearSavedImportPassword = async (): Promise<void> => {
+    try {
+      await api.clearSavedImportPassword()
+      setImportPasswordSaved(false)
+    } catch { /* 清除失败不影响导入主流程 */ }
+  }
   /**
    * 会话格式处置的**阻断态**（T1）：宿主在 /plan 阶段返回 409 + code=sessionFormatUnsupported
    * 时为 true —— 此刻没有任何计划，预览页改为渲染「三选一 + 可复制指引」，而不是一屏错误。
@@ -425,6 +446,8 @@ export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<
         commitUnlocked: (refs) => {
           // 容器密码即内部凭据解密密码：交给向导（execute 时解密 secrets.enc 用）
           wizard.setDecryptPassword(archivePassword)
+          // 有输入的解锁已由宿主自动记住（savePassword 随解锁请求下发）：布尔就地翻转
+          if (archivePassword !== '') setImportPasswordSaved(true)
           // refs 为解锁时顺带解出的凭据覆盖清单（非值）：secrets 阶段据此剔除已恢复项
           runStore.patch({
             import: {
@@ -611,6 +634,9 @@ export function useImportWizardController(api: ConfigManagerApi, t: TranslateNS<
     setArchiveUnlockError,
     archivePassword,
     setArchivePassword,
+    /** 导入密码「已保存」布尔（宿主凭据库投影；解锁页据此显示留空即沿用与清除按钮） */
+    importPasswordSaved,
+    clearSavedImportPassword,
     /** T1：会话格式处置（当前值 / setter / 事实 / 阻断态） */
     sessionFormatDisposition,
     setSessionFormatDisposition,

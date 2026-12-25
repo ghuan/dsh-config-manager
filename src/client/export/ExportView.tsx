@@ -17,7 +17,10 @@
  *   勾选加密（密钥绝不明文），取消加密一并取消导出密钥（includeSecrets ⇒ encrypt）；
  * - 自定义文件名（失焦自动补全 .zip；合法性校验与宿主一致）+ 备注；
  * - 内容清单经 export-preview 端点只读拉取（零写入；逐分区惰性缓存，页面挂载即按当前勾选预热）；
- * - 密码仅内存（api.exportPassword 随请求体传输，绝不落盘/入 sessionStorage）；
+ * - 密码仅内存（api.exportPassword 随请求体传输，绝不落盘/入 sessionStorage）；已输入的密码由
+ *   宿主写进本机凭据槽位（DSH_SYNC_LITE_EXPORT_PASSWORD）跨重启记忆：已保存时密码框「留空即沿用」
+ *   （placeholder 提示），并有「清除已保存密码」小按钮；布尔状态来自 /status，值永不回传浏览器；
+ * - 文件名/备注随导出勾选一并写入 localStorage 跨重启记忆（run-store 的 EXPORT_SELECTION_STORAGE_KEY）；
  * - 导出完成自动下载到浏览器「下载」目录（可再手动下载）。
  *
  * m2：全部 UI 状态由模块级 runStore 持有（切页/关面板不重建、刷新恢复），
@@ -144,6 +147,21 @@ export function ExportView({ api, t, uiT, identityMigration }: ExportViewProps) 
 
   /** P1-1b：由 /export-preview 响应带回的勾选迁移预览（stableIdentity 未开或无事实时保持 undefined） */
   const [previewMigration, setPreviewMigration] = useState<IdentityMigrationPreview | undefined>(undefined)
+
+  /**
+   * 导出密码是否已保存在本机凭据库（/status 的布尔投影；密码值绝不回传浏览器）。
+   * 为 true 时密码框留空 = 宿主沿用已保存密码，清除按钮可见（同同步页 UX）。
+   */
+  const [exportPasswordSaved, setExportPasswordSaved] = useState(false)
+  // 挂载时拉一次；清除 / 成功导出后按动作结果就地翻转，不整页重拉。
+  useEffect(() => {
+    let alive = true
+    void api.status().then(
+      (status) => { if (alive) setExportPasswordSaved(status.exportPasswordSaved === true) },
+      () => { /* 读不到状态 → 按「未保存」处理：要求输入密码，行为与改造前一致 */ },
+    )
+    return () => { alive = false }
+  }, [api])
 
   /** 拉取指定分区的条目清单（已取过的不重复请求）。 */
   const fetchInventory = async (sections: SectionId[]): Promise<void> => {
@@ -355,8 +373,20 @@ export function ExportView({ api, t, uiT, identityMigration }: ExportViewProps) 
     runStore.patch({ export: { note: value } })
   }
 
+  /**
+   * 加密密码的合法性：勾了加密时，已保存密码允许留空（宿主沿用），否则必须输入；
+   * 两次输入一致的要求不变（留空沿用时两框必须同时为空）。
+   */
   const passwordInvalid =
-    encrypt && (password === '' || password !== passwordConfirm)
+    encrypt && ((password === '' && !exportPasswordSaved) || password !== passwordConfirm)
+
+  /** 清除已保存的导出密码（本机凭据库；幂等）。失败时保留「已保存」显示，下次挂载刷新校正。 */
+  const clearSavedExportPassword = async (): Promise<void> => {
+    try {
+      await api.clearSavedExportPassword()
+      setExportPasswordSaved(false)
+    } catch { /* 清除失败不影响导出主流程 */ }
+  }
 
   /** 自定义文件名合法性（P0-④）：留空合法（自动命名）；非空必须合法文件名。
    *  提交时经 normalizeExportFileName 自动补全 .zip（host 端 isValidExportFileName 仍兜底）。 */
@@ -373,7 +403,9 @@ export function ExportView({ api, t, uiT, identityMigration }: ExportViewProps) 
     // m3：请求进行期间经 /runs 发现 runId 并轮询 /progress（500ms）显示真实进度
     runStore.watchRunning('export', 500)
     try {
-      // 加密密码随本次导出请求体传给 Host 半（仅内存）
+      // 加密密码随本次导出请求体传给 Host 半（仅内存）。三态约定见 api.export 的注释：
+      // encrypt=false → null（不加密、绝不沿用）；encrypt=true 且留空 → ''（宿主沿用已存密码）；
+      // 有输入 → 密码值（宿主自动写进本机凭据库，下次留空即沿用）。
       api.exportPassword = encrypt ? password : null
       // includeSecrets 只表示「导出密钥」；安全上密钥必须以加密形式备份，
       // UI 联动保证 includeSecrets ⇒ encrypt，这里再兜底一次
@@ -386,6 +418,8 @@ export function ExportView({ api, t, uiT, identityMigration }: ExportViewProps) 
         note: note.trim(),
         ...(exportRequest.includeItems !== undefined ? { includeItems: exportRequest.includeItems } : {}),
       })
+      // 宿主对非空密码自动记住：有输入的成功导出后，「已保存」就地翻转（不必重拉 /status）。
+      if (encrypt && password !== '') setExportPasswordSaved(true)
       // ExportResponse 携带 runId（/progress 查询与刷新恢复用）；控制器类型不含，运行时对象有
       const runId = (run as { runId?: unknown }).runId
       runStore.patch({
@@ -471,14 +505,23 @@ export function ExportView({ api, t, uiT, identityMigration }: ExportViewProps) 
         <div className={css.secretFields}>
           <label className={css.field}>
             <span className={css.fieldLabel}>{t('export.password')}</span>
-            <input type="password" className={css.input} value={password} onChange={(e: ChangeEvent<HTMLInputElement>) => { setPassword(e.target.value) }} autoComplete="new-password" />
-            {password === '' && <span className={css.formError}>{t('export.passwordRequired')}</span>}
+            <input type="password" className={css.input} value={password} onChange={(e: ChangeEvent<HTMLInputElement>) => { setPassword(e.target.value) }} autoComplete="new-password" placeholder={exportPasswordSaved ? t('export.passwordSavedPlaceholder') : undefined} />
+            {password === '' && !exportPasswordSaved && <span className={css.formError}>{t('export.passwordRequired')}</span>}
           </label>
           <label className={css.field}>
             <span className={css.fieldLabel}>{t('export.passwordConfirm')}</span>
-            <input type="password" className={css.input} value={passwordConfirm} onChange={(e: ChangeEvent<HTMLInputElement>) => { setPasswordConfirm(e.target.value) }} autoComplete="new-password" />
+            <input type="password" className={css.input} value={passwordConfirm} onChange={(e: ChangeEvent<HTMLInputElement>) => { setPasswordConfirm(e.target.value) }} autoComplete="new-password" placeholder={exportPasswordSaved ? t('export.passwordSavedPlaceholder') : undefined} />
             {password !== '' && password !== passwordConfirm && <span className={css.formError}>{t('export.passwordMismatch')}</span>}
           </label>
+        </div>
+      )}
+      {encrypt && exportPasswordSaved && (
+        /* 危险语义：删除本机已保存的导出密码（不可逆，用户主动操作；同同步页的「删除已保存密码」）。 */
+        <div className={css.optionsRow}>
+          <span className={css.statusSpacer} />
+          <Button size="sm" variant="danger" onClick={() => { void clearSavedExportPassword() }}>
+            {t('export.clearSavedPassword')}
+          </Button>
         </div>
       )}
 

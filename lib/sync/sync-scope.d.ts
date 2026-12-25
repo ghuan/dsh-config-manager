@@ -23,6 +23,15 @@ export declare const SYNC_WEBDAV_CREDENTIAL_REF = "DSH_SYNC_LITE_SYNC_WEBDAV_PAS
 export declare const SYNC_ENCRYPT_PASSWORD_REF_PREFIX = "DSH_SYNC_LITE_SYNC_ENCRYPT_PASSWORD";
 export declare const SYNC_DECRYPT_PASSWORD_REF_PREFIX = "DSH_SYNC_LITE_SYNC_DECRYPT_PASSWORD";
 /**
+ * 导出页「备份加密密码」的 DSH credentials 引用名（跨重启记忆）。
+ *
+ * 与同步密码同一安全口径：值只经 credentialRef 写入 DSH credentials（导出执行路由的
+ * 请求体触发），状态路由只回「是否已保存」布尔 —— 值绝不进 manifest / 备份 / 日志 / 响应。
+ */
+export declare const EXPORT_PASSWORD_REF = "DSH_SYNC_LITE_EXPORT_PASSWORD";
+/** 导入页「备份解密密码」的 DSH credentials 引用名（跨重启记忆；安全口径同上）。 */
+export declare const IMPORT_PASSWORD_REF = "DSH_SYNC_LITE_IMPORT_PASSWORD";
+/**
  * 归一档案名：非法 / 缺省一律回落默认档案。
  *
  * 为什么回落而不是抛错：档案名来自宿主（`host.profile`）；一个坏名字不该让插件在

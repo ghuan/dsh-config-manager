@@ -13,6 +13,9 @@ export const zh = {
   'export.passwordConfirm': '确认密码',
   'export.passwordMismatch': '两次输入的密码不一致',
   'export.passwordRequired': '加密备份必须设置密码',
+  // 跨重启记忆（宿主凭据槽位）：已保存时输入框留空即沿用（placeholder），值绝不回传浏览器
+  'export.passwordSavedPlaceholder': '已保存（留空即沿用）',
+  'export.clearSavedPassword': '清除已保存密码',
   'export.includeSecrets': '导出密钥',
   'export.includeSecretsHint': '把真实密钥（凭据值）写入备份。密钥必须以加密形式保存：勾选时会自动选中「加密备份」；取消「加密备份」会同时取消「导出密钥」。',
   'export.run': '开始导出',
@@ -115,6 +118,8 @@ export const en: Record<keyof typeof zh, string> = {
   'export.passwordConfirm': 'Confirm password',
   'export.passwordMismatch': 'Passwords do not match',
   'export.passwordRequired': 'An encryption password is required when encrypting the backup',
+  'export.passwordSavedPlaceholder': 'Saved (leave empty to reuse)',
+  'export.clearSavedPassword': 'Clear saved password',
   'export.includeSecrets': 'Export secrets',
   'export.includeSecretsHint': 'Write the real secrets (credential values) into the backup. Secrets must be stored encrypted: checking this also checks \u201cEncrypt backup\u201d; unchecking \u201cEncrypt backup\u201d unchecks this.',
   'export.run': 'Start Export',

@@ -1801,6 +1801,13 @@ interface ServiceStatus {
   installedPluginNames?: string[];
   /** dsh.profile.bundles 声明（非空即替换默认插件栈） */
   bundles?: string[];
+  /**
+   * 导出页「备份加密密码」是否已保存在本机凭据库（DSH credentials；只回布尔，值永不回传浏览器）。
+   * 为 true 时导出页密码框留空 = 宿主沿用已保存密码。
+   */
+  exportPasswordSaved?: boolean;
+  /** 导入页「备份解密密码」是否已保存在本机凭据库（同上）。为 true 时解锁页留空 = 沿用已保存密码。 */
+  importPasswordSaved?: boolean;
 }
 /** export 端点响应（对齐 ExportFlow 的 ExportRunResult 前半部分；runId 为 m1 run 注册表标识） */
 interface ExportResponse {
@@ -1892,9 +1899,10 @@ type DshPickResult = {
  */
 declare class ConfigManagerApi {
   /**
-   * 加密备份密码（仅内存，默认 null = 普通备份）。
-   * ExportView 在 run 前设置；export 请求体携带给 Host 半做 AES-256-GCM 加密。
-   * 绝不写入 manifest / 任何 DSH 配置 / localStorage。
+   * 加密备份密码（仅内存，默认 null = 不加密）。ExportView 在 run 前设置。
+   * 三态：null = 不加密（绝不沿用已存密码）；'' = 勾了加密但留空（宿主沿用已保存密码）；
+   * 非空 = 本次输入（export 请求体携带给 Host 半做 AES-256-GCM 加密，并自动写进本机凭据槽位）。
+   * 绝不写入 manifest / sessionStorage / localStorage。
    */
   exportPassword: string | null;
   /** 客户端展示层翻译器（zh 源 / en 镜像，见 ui/i18n.ts）。 */
@@ -1914,9 +1922,23 @@ declare class ConfigManagerApi {
    * 避免为了打开选择器就把 sessions 全量读一遍。
    */
   exportPreview(only?: SectionId[], persistedSelections?: readonly string[]): Promise<ExportPreviewResponse>;
-  /** ExportPort.export：调用 Host 侧导出编排（core Exporter）。加密密码随请求体传输（仅内存）。
-   * 带 15 分钟超时（LONG_REQUEST_TIMEOUT_MS，AbortController 在 common/http.ts）：宿主若卡死，客户端得到明确错误而不是永远停在进度条。 */
+  /**
+   * ExportPort.export：调用 Host 侧导出编排（core Exporter）。加密密码随请求体传输（仅内存）。
+   * 带 15 分钟超时（LONG_REQUEST_TIMEOUT_MS，AbortController 在 common/http.ts）：宿主若卡死，客户端得到明确错误而不是永远停在进度条。
+   *
+   * 跨重启记忆（exportPassword 的三态约定，由 ExportView 设置）：
+   *  - `null`      = 不加密：请求不带 password、不带 encrypt —— 宿主绝不沿用已存密码；
+   *  - `''`        = 勾了加密但留空：请求带 `encrypt: true` —— 宿主沿用已保存的导出密码（值不回传）；
+   *  - 非空字符串  = 本次输入：随请求体传输，宿主自动写进本机凭据库（下次留空即沿用）。
+   */
   export(options: ExportOptions): Promise<ExportResponse>;
+  /**
+   * 清除已保存的导出备份密码（本机凭据库；幂等）。
+   * POST /export 只带 `clearSavedExportPassword: true`：宿主解除记忆后立即返回，不启动导出。
+   */
+  clearSavedExportPassword(): Promise<{
+    ok: boolean;
+  }>;
   /**
    * 把导出的 ZIP 下载到本机。
    * - 默认（saveDialog 缺省/false）：读取为 Blob 后用 <a download> 触发浏览器
@@ -1972,8 +1994,16 @@ declare class ConfigManagerApi {
    * 宿主没有该能力或调用抛错一律归成 `unavailable`，由调用方回落插件自己的原生对话框，不当错误处理。
    */
   pickDshPath(): Promise<DshPickResult>;
-  /** ImportPort.decryptArchive：解锁整体加密备份容器 → 明文 ZIP 路径 + 解密覆盖的凭据 ref 名 */
+  /**
+   * ImportPort.decryptArchive：解锁整体加密备份容器 → 明文 ZIP 路径 + 解密覆盖的凭据 ref 名。
+   * 有输入时带 `savePassword: true`：宿主把值写进本机凭据库（导入页跨重启记忆，留空即沿用）；
+   * 留空 = 宿主沿用已保存密码（值只在宿主内，响应只回 ref 名）。
+   */
   decryptArchive(zipPath: string, password: string): Promise<DecryptArchiveResponse>;
+  /** 清除已保存的导入备份密码（本机凭据库；幂等）。POST /decrypt-archive 只带清除标记，不涉及任何包路径。 */
+  clearSavedImportPassword(): Promise<{
+    ok: boolean;
+  }>;
   /** ImportPort.executeImportPlan：快照→分阶段 apply→validate→commit/rollback */
   executeImportPlan(zipPath: string, plan: ImportPlan, opts: {
     confirm: boolean;
@@ -5427,6 +5457,8 @@ declare const zh: {
   readonly 'export.passwordConfirm': '确认密码';
   readonly 'export.passwordMismatch': '两次输入的密码不一致';
   readonly 'export.passwordRequired': '加密备份必须设置密码';
+  readonly 'export.passwordSavedPlaceholder': '已保存（留空即沿用）';
+  readonly 'export.clearSavedPassword': '清除已保存密码';
   readonly 'export.includeSecrets': '导出密钥';
   readonly 'export.includeSecretsHint': '把真实密钥（凭据值）写入备份。密钥必须以加密形式保存：勾选时会自动选中「加密备份」；取消「加密备份」会同时取消「导出密钥」。';
   readonly 'export.run': '开始导出';
@@ -5565,6 +5597,9 @@ declare const zh: {
   readonly 'import.decryptArchive.title': '解锁加密备份';
   readonly 'import.decryptArchive.hint': '此备份已整体加密（整个文件被密码保护）。输入导出时设置的密码即可解密并继续导入——备份内的加密凭据也会用同一密码自动恢复，全程只需输入这一次密码；密码仅本次使用，绝不落盘。';
   readonly 'import.decryptArchive.passwordPlaceholder': '输入备份加密密码';
+  readonly 'import.decryptArchive.passwordSaved': '密码已保存';
+  readonly 'import.decryptArchive.passwordSavedPlaceholder': '已保存（留空即沿用）';
+  readonly 'import.decryptArchive.clearSavedPassword': '清除已保存密码';
   readonly 'import.decryptArchive.unlock': '解锁并继续';
   readonly 'import.decrypt.previewHint': '加密备份：凭据已由解锁密码自动恢复，无需再次输入密码。';
   readonly 'import.conflicts.title': '解决冲突';

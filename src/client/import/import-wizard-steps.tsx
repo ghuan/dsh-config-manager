@@ -313,6 +313,9 @@ export function ConsultStage(props: {
 export function DecryptArchiveStep(props: {
   password: string
   onPasswordChange: (next: string) => void
+  /** 密码是否已保存在本机凭据库（布尔投影）：留空即沿用 + 显示清除按钮 */
+  savedPassword: boolean
+  onClearSavedPassword: () => void
   unlockError: string | null
   unlocking: boolean
   onUnlock: () => void
@@ -320,7 +323,7 @@ export function DecryptArchiveStep(props: {
   apiT: UiT
   t: TranslateNS<'dsh-sync-lite'>
 }) {
-  const { password, onPasswordChange, unlockError, unlocking, onUnlock, onReset, apiT, t } = props
+  const { password, onPasswordChange, savedPassword, onClearSavedPassword, unlockError, unlocking, onUnlock, onReset, apiT, t } = props
   return (
     <div className={css.viewBody}>
       {/* 解锁卡（W3 R-3）：徽章 / 标题 / 密码 / 动作收进同一张卡，屏幕上只剩一个黑底主按钮。
@@ -328,23 +331,32 @@ export function DecryptArchiveStep(props: {
       <Card className={css.optionsCard}>
         <div className={css.statRow}>
           <Badge kind="error">🔒 {t('import.decrypt.badge')}</Badge>
+          {savedPassword && <Badge kind="ok">{t('import.decryptArchive.passwordSaved')}</Badge>}
         </div>
         <SectionTitle title={t('import.decryptArchive.title')} tooltip={t('import.decryptArchive.hint')} />
         <input
           type="password"
           className={css.input}
           autoComplete="off"
-          placeholder={t('import.decryptArchive.passwordPlaceholder')}
+          placeholder={savedPassword ? t('import.decryptArchive.passwordSavedPlaceholder') : t('import.decryptArchive.passwordPlaceholder')}
           value={password}
           onChange={(e: ChangeEvent<HTMLInputElement>) => { onPasswordChange(e.target.value) }}
         />
         {unlockError !== null && <ErrorBanner error={unlockError} t={apiT} />}
+        {savedPassword && (
+          /* 危险语义：删除本机已保存的导入密码（不可逆，用户主动操作；同同步页）。 */
+          <div className={css.actionRow} style={{ marginBottom: 0 }}>
+            <Button size="sm" variant="danger" onClick={onClearSavedPassword}>
+              {t('import.decryptArchive.clearSavedPassword')}
+            </Button>
+          </div>
+        )}
         <div className={css.actionRow} style={{ marginBottom: 0 }}>
           <Button variant="ghost" onClick={onReset}>{t('common.back')}</Button>
           <Button
             variant="primary"
             loading={unlocking}
-            disabled={password === ''}
+            disabled={password === '' && !savedPassword}
             onClick={onUnlock}
           >
             {t('import.decryptArchive.unlock')}

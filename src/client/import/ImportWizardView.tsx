@@ -207,6 +207,8 @@ function ImportWizardBody({ api, t }: ImportWizardViewProps) {
     setArchiveUnlockError,
     archivePassword,
     setArchivePassword,
+    importPasswordSaved,
+    clearSavedImportPassword,
     sessionFormatDisposition,
     setSessionFormatDisposition,
     sessionFormatFacts,
@@ -379,6 +381,8 @@ function ImportWizardBody({ api, t }: ImportWizardViewProps) {
           setArchivePassword(next)
           setArchiveUnlockError(null)
         }}
+        savedPassword={importPasswordSaved}
+        onClearSavedPassword={() => { void clearSavedImportPassword() }}
         unlockError={archiveUnlockError}
         unlocking={unlocking}
         onUnlock={() => { void onUnlockArchive() }}

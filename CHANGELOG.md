@@ -34,6 +34,8 @@ This file records release highlights of dsh-config-manager (bilingual: 中文 + 
 
 ### 🆕 新增 · Added
 
+- **导出与导入的加密密码、文件名与备注现在跨重启记忆**：导出页记住上次的自定义文件名与备注；勾选加密后输入过一次的备份密码会安全保存在本机凭据库（绝不写入备份、日志或浏览器），下次导出/导入时密码框留空即自动沿用，并随时可用「清除已保存密码」删除；导入页的解锁密码同理。
+  **Export/import encryption passwords, file name and note are now remembered across restarts**: the export page remembers the last custom file name and note; once entered, the backup password is stored safely in the local credential vault (never written into backups, logs or the browser) so the next export/import can reuse it by leaving the password field empty, with a "Clear saved password" button to forget it; the import unlock password works the same way.
 - **环境 › 空间统一为「占用与删除」**：除运行中保护的环境锁（标明不可删除）外，所有占用行（含回滚点库、备份文件、同步配置与工作副本、同步账本与祖先缓存等）都可逐项勾选删除；可重建缓存可一键勾选，含不可恢复或运行态项时逐项说明后果并要求勾选「我已知晓，删除后不可恢复」；部分失败保留失败项勾选并可重试。
   **Environment › Space is now one "Usage & deletion" page**: except the runtime environment lock (marked as not deletable), every usage row (including rollback points, backup files, sync config and working copies, and the sync ledger and ancestor cache) can be selected and deleted item by item; rebuildable caches can be selected in one click, irreversible or runtime items explain their consequences per item and require acknowledging "I understand this cannot be undone", and partially failed deletions keep the failed rows selected for retry.
 - **同步页新增「数据位置」与迁移入口**：同步页会按已配置通道列出各自的数据位置与状态（Git、WebDAV、S3、Gist 分行显示）；数据仍在旧位置时可逐通道预览并迁移到统一位置，旧位置数据保留不删；Git 通道配置新增可选的「仓库分支」，留空自动使用远端默认分支，填写非法时直接提示。

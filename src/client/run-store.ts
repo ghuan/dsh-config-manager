@@ -114,7 +114,7 @@ export function defaultExportSelection(): SectionId[] {
     .map((c) => c.id)
 }
 
-/** 上次导出勾选的记忆键（localStorage，跨重启；分区 id + 条目排除表 + 密钥/加密开关布尔。密码绝不入内）。 */
+/** 上次导出勾选的记忆键（localStorage，跨重启；分区 id + 条目排除表 + 密钥/加密开关布尔 + 文件名/备注。密码绝不入内）。 */
 const EXPORT_SELECTION_STORAGE_KEY = 'dsh-sync-lite:export-selection:v1';
 
 /** 读取上次确认的导出偏好；无记录 / 形状不符 / 分区 id 全部失效 → null（回落推荐分区 + 开关全关）。 */
@@ -123,11 +123,13 @@ function loadPersistedExportSelection(): {
   excludedUnits: string[];
   includeSecrets?: boolean;
   encrypt?: boolean;
+  fileName?: string;
+  note?: string;
 } | null {
   try {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(EXPORT_SELECTION_STORAGE_KEY);
     if (raw === null) return null;
-    const parsed = JSON.parse(raw) as { sections?: unknown; excludedUnits?: unknown; includeSecrets?: unknown; encrypt?: unknown };
+    const parsed = JSON.parse(raw) as { sections?: unknown; excludedUnits?: unknown; includeSecrets?: unknown; encrypt?: unknown; fileName?: unknown; note?: unknown };
     if (!Array.isArray(parsed.sections) || !parsed.sections.every((s) => typeof s === 'string')) return null;
     const excluded = Array.isArray(parsed.excludedUnits) && (parsed.excludedUnits as unknown[]).every((x) => typeof x === 'string')
       ? parsed.excludedUnits as string[]
@@ -140,13 +142,16 @@ function loadPersistedExportSelection(): {
       excludedUnits: excluded,
       includeSecrets: parsed.includeSecrets === true ? true : undefined,
       encrypt: parsed.encrypt === true ? true : undefined,
+      // 文件名/备注是非敏感表单字段（与 sessionStorage 白名单同一口径），形状非法 → 不恢复（回落空串）
+      fileName: typeof parsed.fileName === 'string' ? parsed.fileName : undefined,
+      note: typeof parsed.note === 'string' ? parsed.note : undefined,
     };
   } catch {
     return null;
   }
 }
 
-function savePersistedExportSelection(state: { selection: SectionId[]; excludedUnits: string[]; includeSecrets: boolean; encrypt: boolean }): void {
+function savePersistedExportSelection(state: { selection: SectionId[]; excludedUnits: string[]; includeSecrets: boolean; encrypt: boolean; fileName: string; note: string }): void {
   try {
     if (typeof localStorage === 'undefined') return;
     localStorage.setItem(EXPORT_SELECTION_STORAGE_KEY, JSON.stringify({
@@ -154,6 +159,8 @@ function savePersistedExportSelection(state: { selection: SectionId[]; excludedU
       excludedUnits: state.excludedUnits,
       includeSecrets: state.includeSecrets,
       encrypt: state.encrypt,
+      fileName: state.fileName,
+      note: state.note,
     }));
   } catch { /* 存储满 / 隐私模式：记忆失败不影响功能 */ }
 }
@@ -409,16 +416,16 @@ type ImportWizardStep = ImportStep
 function defaultExportState(): ExportLiveState {
   const persisted = loadPersistedExportSelection();
   return {
-    // 上次确认的导出偏好（localStorage 跨重启记忆：勾选 + 密钥/加密开关；密码绝不记忆）；
-    // 无记忆 → 推荐分区默认集 + 开关全关。
+    // 上次确认的导出偏好（localStorage 跨重启记忆：勾选 + 密钥/加密开关 + 文件名/备注；密码绝不记忆）；
+    // 无记忆 → 推荐分区默认集 + 开关全关 + 表单留空。
     selection: persisted?.selection ?? defaultExportSelection(),
     excludedUnits: persisted?.excludedUnits ?? [],
     includeSecrets: persisted?.includeSecrets ?? false,
     encrypt: persisted?.encrypt ?? false,
     password: '',
     passwordConfirm: '',
-    fileName: '',
-    note: '',
+    fileName: persisted?.fileName ?? '',
+    note: persisted?.note ?? '',
     running: false,
     progress: null,
     result: null,
@@ -887,8 +894,10 @@ export class RunStore {
     if (patchObj.import?.progress !== undefined) this.saveSoon()
     else this.save()
     // 导出偏好变更 → localStorage 跨重启记忆（与 sessionStorage 白名单无关，独立键）。
+    // 文件名/备注同属非敏感表单偏好：改了任意一个勾选/开关/命名字段就整份落盘一次。
     if (patchObj.export?.selection !== undefined || patchObj.export?.excludedUnits !== undefined
-      || patchObj.export?.includeSecrets !== undefined || patchObj.export?.encrypt !== undefined) {
+      || patchObj.export?.includeSecrets !== undefined || patchObj.export?.encrypt !== undefined
+      || patchObj.export?.fileName !== undefined || patchObj.export?.note !== undefined) {
       savePersistedExportSelection(this.state.export)
     }
   }
